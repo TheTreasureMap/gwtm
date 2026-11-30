@@ -42,6 +42,9 @@ data:
     # Teglon's existing installs authenticate this way; keeps the image-created user the same
     default_authentication_plugin=mysql_native_password
     innodb_buffer_pool_size=2G
+    # Clients are pods with no reverse DNS, and Teglon connects per query, so each lookup failed and
+    # logged a warning. Accounts are host '%', so nothing depends on resolved hostnames.
+    skip-name-resolve
 ---
 apiVersion: apps/v1
 kind: Deployment
