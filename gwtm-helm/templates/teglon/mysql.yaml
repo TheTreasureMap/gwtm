@@ -1,3 +1,17 @@
+{{- /* MySQL's config, also hashed onto the pod so a change restarts MySQL (it doesn't reload the file). */}}
+{{- define "teglon.mysqlConfig" -}}
+[mysqld]
+# load_map bulk-loads with LOAD DATA LOCAL INFILE
+local_infile=1
+# Teglon's existing installs authenticate this way; keeps the image-created user the same
+default_authentication_plugin=mysql_native_password
+innodb_buffer_pool_size=2G
+# Clients are pods with no reverse DNS, and Teglon connects per query, so each lookup failed and
+# logged a warning. Accounts are host '%', so nothing depends on resolved hostnames.
+skip-name-resolve
+# Static tile grid inserts carry each tile's footprint polygon, and a many-CCD camera (DECam) passes the 64M default
+max_allowed_packet=256M
+{{- end }}
 {{- if .Values.teglon.enabled }}
 # Teglon's MySQL 8 database. The schema and data come from a restore of an existing Teglon database (see
 # values-teglon.yaml); on an empty volume the image only creates the `teglon` database and user.
@@ -36,17 +50,7 @@ metadata:
     {{- include "gwtm.labels" . | nindent 4 }}
 data:
   teglon.cnf: |
-    [mysqld]
-    # load_map bulk-loads with LOAD DATA LOCAL INFILE
-    local_infile=1
-    # Teglon's existing installs authenticate this way; keeps the image-created user the same
-    default_authentication_plugin=mysql_native_password
-    innodb_buffer_pool_size=2G
-    # Clients are pods with no reverse DNS, and Teglon connects per query, so each lookup failed and
-    # logged a warning. Accounts are host '%', so nothing depends on resolved hostnames.
-    skip-name-resolve
-    # Static tile grid inserts carry each tile's footprint polygon, and a many-CCD camera (DECam) passes the 64M default
-    max_allowed_packet=256M
+    {{- include "teglon.mysqlConfig" . | nindent 4 }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -65,6 +69,8 @@ spec:
       app: teglon-mysql
   template:
     metadata:
+      annotations:
+        checksum/config: {{ include "teglon.mysqlConfig" . | sha256sum }}
       labels:
         app: teglon-mysql
     spec:
