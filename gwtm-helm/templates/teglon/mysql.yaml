@@ -45,6 +45,8 @@ data:
     # Clients are pods with no reverse DNS, and Teglon connects per query, so each lookup failed and
     # logged a warning. Accounts are host '%', so nothing depends on resolved hostnames.
     skip-name-resolve
+    # Static tile grid inserts carry each tile's footprint polygon, and a many-CCD camera (DECam) passes the 64M default
+    max_allowed_packet=256M
 ---
 apiVersion: apps/v1
 kind: Deployment
