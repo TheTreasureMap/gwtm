@@ -41,6 +41,9 @@
 	let message = '';
 	let failed = false;
 	let table: SuggestedTable | null = null;
+	$: galaxies = table?.targets === 'galaxies';
+	$: single = table?.pointings.length === 1;
+	$: noun = galaxies ? (single ? 'galaxy' : 'galaxies') : single ? 'field' : 'fields';
 
 	let showContours = false;
 	let polygons: Polygon[] | null = null;
@@ -347,19 +350,29 @@
 						Teglon has no suggested pointings for this instrument.
 					</p>
 				{:else}
+					{#if galaxies}
+						<p class="text-xs text-gray-700 bg-blue-50 rounded p-2">
+							<strong>Galaxy targets.</strong> This instrument's field of view is too small to tile the
+							sky, so Teglon lists catalogue galaxies to point at instead. Most reliable for nearby events,
+							where the galaxy catalogue is most complete.
+						</p>
+					{/if}
 					<div class="max-h-64 overflow-y-auto border rounded">
 						<table class="w-full text-xs">
 							<caption class="sr-only">Suggested pointings, highest probability first</caption>
 							<thead class="bg-gray-50 sticky top-0">
 								<tr class="text-left text-gray-600">
 									<th class="px-2 py-1">#</th>
-									<th class="px-2 py-1">Field</th>
+									<th class="px-2 py-1">{galaxies ? 'Galaxy' : 'Field'}</th>
 									<th class="px-2 py-1 text-right">RA (°)</th>
 									<th class="px-2 py-1 text-right">Dec (°)</th>
 									<th class="px-2 py-1 text-right">Prob</th>
 									<th class="px-2 py-1 text-right"
 										><abbr title="Cumulative probability">Cum.</abbr></th
 									>
+									{#if galaxies}
+										<th class="px-2 py-1 text-right">Dist (Mpc)</th>
+									{/if}
 								</tr>
 							</thead>
 							<tbody>
@@ -371,6 +384,9 @@
 										<td class="px-2 py-1 text-right">{formatNumber(pointing.dec, 4)}</td>
 										<td class="px-2 py-1 text-right">{formatProbability(pointing.prob)}</td>
 										<td class="px-2 py-1 text-right">{formatProbability(pointing.cum_prob)}</td>
+										{#if galaxies}
+											<td class="px-2 py-1 text-right">{formatNumber(pointing.lum_dist, 0)}</td>
+										{/if}
 									</tr>
 								{/each}
 							</tbody>
@@ -379,9 +395,9 @@
 				{/if}
 				<p class="text-xs text-gray-500">
 					{table.pointings.length}
-					{table.pointings.length === 1 ? 'field' : 'fields'}{table.detector
-						? ` · ${table.detector}`
-						: ''}{table.band ? ` · ${table.band} band` : ''} · map {table.healpix_file}{table.generated_at
+					{noun}{table.detector ? ` · ${table.detector}` : ''}{table.band
+						? ` · ${table.band} band`
+						: ''} · map {table.healpix_file}{table.generated_at
 						? ` · generated ${formatUtc(table.generated_at)}`
 						: ''}
 				</p>
