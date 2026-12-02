@@ -169,6 +169,15 @@ pointings = avoid_planned("S251115a", 80)`;
 						Missing values are <code class="bg-gray-100 px-1 rounded">null</code>.
 					</li>
 					<li>
+						<code class="bg-gray-100 px-1 rounded">targets</code> is
+						<code class="bg-gray-100 px-1 rounded">"tiles"</code>, or
+						<code class="bg-gray-100 px-1 rounded">"galaxies"</code> for instruments whose field of
+						view is too small to tile the sky. Then each row is a catalogue galaxy:
+						<code class="bg-gray-100 px-1 rounded">field_name</code> is its name and
+						<code class="bg-gray-100 px-1 rounded">lum_dist</code> its distance in Mpc. Galaxy targets
+						are most reliable for nearby events, where the catalogue is most complete.
+					</li>
+					<li>
 						<strong>404 with a <code class="bg-gray-100 px-1 rounded">task_id</code></strong>: the
 						first request for an event and instrument starts a setup run.
 						<code class="bg-gray-100 px-1 rounded">state</code> is

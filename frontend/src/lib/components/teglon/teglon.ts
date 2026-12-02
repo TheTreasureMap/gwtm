@@ -8,6 +8,7 @@ export interface SuggestedPointing {
 	dec: number | null;
 	prob: number | null;
 	cum_prob: number | null;
+	lum_dist: number | null;
 }
 
 export interface SuggestedTable {
@@ -16,6 +17,7 @@ export interface SuggestedTable {
 	generated_at: string | null;
 	detector: string | null;
 	band: string | null;
+	targets?: 'tiles' | 'galaxies';
 	pointings: SuggestedPointing[];
 }
 

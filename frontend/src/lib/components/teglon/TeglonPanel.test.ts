@@ -47,7 +47,7 @@ const TABLE = {
 	generated_at: null,
 	detector: 'SINISTRO',
 	band: 'r',
-	pointings: [{ field_name: 'F1', ra: 10, dec: -20, prob: 0.2, cum_prob: 0.2 }]
+	pointings: [{ field_name: 'F1', ra: 10, dec: -20, prob: 0.2, cum_prob: 0.2, lum_dist: null }]
 };
 
 async function chooseInstrumentAndRequest() {
@@ -94,6 +94,43 @@ describe('TeglonPanel', () => {
 		await chooseInstrumentAndRequest();
 		expect(await screen.findByText('F1')).toBeTruthy();
 		expect(mocked.table).toHaveBeenCalledWith('S1', 9, false);
+	});
+
+	it('labels galaxy targets and shows their distances', async () => {
+		mocked.table.mockResolvedValue({
+			status: 200,
+			data: {
+				...TABLE,
+				targets: 'galaxies',
+				pointings: [
+					{
+						field_name: 'NGC 4993',
+						ra: 197.4,
+						dec: -23.4,
+						prob: 0.2,
+						cum_prob: 0.2,
+						lum_dist: 40.2
+					}
+				]
+			}
+		});
+		render(TeglonPanel, { graceid: 'S1' });
+		await chooseInstrumentAndRequest();
+		expect(await screen.findByText('NGC 4993')).toBeTruthy();
+		expect(screen.getByText('Galaxy targets.')).toBeTruthy();
+		expect(screen.getByRole('columnheader', { name: 'Galaxy' })).toBeTruthy();
+		expect(screen.getByText('40')).toBeTruthy();
+		expect(screen.getByText(/1\s+galaxy/)).toBeTruthy();
+	});
+
+	it('shows tile tables without the galaxy label', async () => {
+		mocked.table.mockResolvedValue({ status: 200, data: TABLE });
+		render(TeglonPanel, { graceid: 'S1' });
+		await chooseInstrumentAndRequest();
+		expect(await screen.findByText('F1')).toBeTruthy();
+		expect(screen.queryByText('Galaxy targets.')).toBeNull();
+		expect(screen.getByRole('columnheader', { name: 'Field' })).toBeTruthy();
+		expect(screen.queryByRole('columnheader', { name: 'Dist (Mpc)' })).toBeNull();
 	});
 
 	it('polls a setup run and shows the table when it finishes', async () => {

@@ -23,6 +23,6 @@ teglon:
   enabled: true
   host: teglon.treasuremap.space
   image:
-    tag: "2.1.3"
+    tag: "2.1.4"
   ingest:
     suspend: false
