@@ -22,7 +22,7 @@ from server.utils.tokens import (
     RESET_TOKEN_EXPIRY_TEXT,
     decode_reset_token,
     generate_reset_token,
-    reset_token_matches,
+    fingerprint_matches,
 )
 
 logger = logging.getLogger(__name__)
@@ -95,8 +95,7 @@ async def reset_password(
 
     The API token is kept by default because users' scripts depend on it; pass
     `rotate_api_token` to replace it when the account may be compromised. Login
-    sessions are not revoked, but access tokens expire within
-    JWT_ACCESS_TOKEN_EXPIRE_MINUTES.
+    sessions end, because each login token carries a fingerprint of the old password.
     """
     try:
         user_id, fingerprint = decode_reset_token(reset_data.token)
@@ -113,7 +112,7 @@ async def reset_password(
     # Row lock: a concurrent use of the same link waits here, then sees the new
     # hash and fails the fingerprint check, keeping the link single use.
     user = db.query(Users).filter(Users.id == user_id).with_for_update().first()
-    if not user or not reset_token_matches(fingerprint, user.password_hash):
+    if not user or not fingerprint_matches(fingerprint, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK
         )

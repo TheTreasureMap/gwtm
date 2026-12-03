@@ -16,6 +16,7 @@ from server.schemas.auth import (
 )
 from server.auth.auth import create_access_token, get_current_user
 from server.config import settings
+from server.utils.tokens import password_fingerprint
 
 router = APIRouter(tags=["authentication"])
 
@@ -60,7 +61,12 @@ async def login(login_data: LoginRequest, db: Session = Depends(get_db)):
     access_token_expires = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
 
     access_token = create_access_token(
-        data={"sub": str(user.id), "username": user.username, "email": user.email},
+        data={
+            "sub": str(user.id),
+            "username": user.username,
+            "email": user.email,
+            "pwf": password_fingerprint(user.password_hash),
+        },
         expires_delta=access_token_expires,
     )
 

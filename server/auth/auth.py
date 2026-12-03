@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 import jwt
 
 from server.config import settings
+from server.utils.tokens import fingerprint_matches
 from server.utils.audit import record_user_action, request_body_json
 
 logger = logging.getLogger("gwtm.auth")
@@ -88,6 +89,33 @@ def decode_token(token: str) -> dict:
         )
 
 
+# A request carrying a JWT issued longer ago than this gets a fresh one back in REFRESHED_TOKEN_HEADER.
+REFRESH_AFTER = timedelta(minutes=5)
+REFRESHED_TOKEN_HEADER = "X-Refreshed-Token"
+
+
+def refreshed_token(authorization: Optional[str]) -> Optional[str]:
+    """A renewed copy of a valid Bearer JWT that is due for refresh, else None."""
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    try:
+        payload = jwt.decode(
+            authorization[7:], settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]
+        )
+    except jwt.PyJWTError:
+        return None  # expired, or an API token sent as a Bearer token
+    if "sub" not in payload or "pwf" not in payload:
+        # An email-link token, which must keep its expiry, or a login token from before tokens carried
+        # a password fingerprint, which can't be revoked and so isn't renewed.
+        return None
+    lifetime = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
+    remaining = datetime.utcfromtimestamp(payload["exp"]) - datetime.utcnow()
+    if remaining > lifetime - REFRESH_AFTER:
+        return None
+    payload.pop("exp")
+    return create_access_token(payload)
+
+
 def get_current_user(
     request: Request,
     api_token: Optional[str] = Depends(api_key_header),
@@ -108,6 +136,11 @@ def get_current_user(
             user_id = payload.get("sub")
             if user_id:
                 user = db.query(Users).filter(Users.id == int(user_id)).first()
+            # A password reset ends every session. Tokens without a fingerprint predate this check
+            # and are never renewed, so they lapse within their original lifetime.
+            pwf = payload.get("pwf")
+            if user and pwf is not None and not fingerprint_matches(pwf, user.password_hash):
+                user = None
         except HTTPException:
             # JWT token is invalid, continue to try API token
             user = None

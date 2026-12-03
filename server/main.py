@@ -35,7 +35,11 @@ from server.routes.teglon.router import (
 
 from contextlib import asynccontextmanager
 from server.utils.error_handling import ErrorDetail
-from server.auth.auth import BODY_TOKEN_DEPRECATION_WARNING
+from server.auth.auth import (
+    BODY_TOKEN_DEPRECATION_WARNING,
+    REFRESHED_TOKEN_HEADER,
+    refreshed_token,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -73,6 +77,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=settings.CORS_METHODS,
     allow_headers=settings.CORS_HEADERS,
+    expose_headers=[REFRESHED_TOKEN_HEADER],
 )
 
 
@@ -82,6 +87,18 @@ async def deprecation_warning_header(request: Request, call_next):
     response = await call_next(request)
     if getattr(request.state, "deprecated_body_token", False):
         response.headers["X-Deprecation-Warning"] = BODY_TOKEN_DEPRECATION_WARNING
+    return response
+
+
+@app.middleware("http")
+async def sliding_session(request: Request, call_next):
+    # Any successful request from a logged-in page renews its token, public routes included, so the
+    # session expires only after JWT_ACCESS_TOKEN_EXPIRE_MINUTES of inactivity.
+    response = await call_next(request)
+    if response.status_code < 400:
+        token = refreshed_token(request.headers.get("authorization"))
+        if token:
+            response.headers[REFRESHED_TOKEN_HEADER] = token
     return response
 
 

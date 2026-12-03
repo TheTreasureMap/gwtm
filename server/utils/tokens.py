@@ -60,11 +60,11 @@ RESET_TOKEN_EXPIRY_TEXT = (
 _RESET_PURPOSE = "reset"
 
 
-def _password_fingerprint(password_hash: str) -> str:
+def password_fingerprint(password_hash: str) -> str:
     """Short keyed digest of the stored hash.
 
-    Embedding it in a reset token makes the token single use: once the password
-    changes, the fingerprint no longer matches and every outstanding link dies.
+    Embedding it in a reset link or login token ties the token to the current
+    password: once the password changes, every outstanding link and session dies.
     """
     return hmac.new(
         settings.JWT_SECRET_KEY.encode(), (password_hash or "").encode(), hashlib.sha256
@@ -76,7 +76,7 @@ def generate_reset_token(user_id: int, password_hash: str) -> str:
     payload = {
         "uid": user_id,
         "purpose": _RESET_PURPOSE,
-        "pwf": _password_fingerprint(password_hash),
+        "pwf": password_fingerprint(password_hash),
         "exp": datetime.now(timezone.utc) + timedelta(hours=RESET_TOKEN_EXPIRE_HOURS),
     }
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
@@ -102,5 +102,5 @@ def decode_reset_token(token: str) -> tuple[int, str]:
         raise InvalidTokenError("uid claim is missing or not a valid integer") from exc
 
 
-def reset_token_matches(fingerprint: str, password_hash: str) -> bool:
-    return hmac.compare_digest(fingerprint, _password_fingerprint(password_hash))
+def fingerprint_matches(fingerprint: str, password_hash: str) -> bool:
+    return hmac.compare_digest(fingerprint, password_fingerprint(password_hash))
