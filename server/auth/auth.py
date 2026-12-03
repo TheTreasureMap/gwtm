@@ -88,6 +88,29 @@ def decode_token(token: str) -> dict:
         )
 
 
+# A request carrying a JWT issued longer ago than this gets a fresh one back in REFRESHED_TOKEN_HEADER.
+REFRESH_AFTER = timedelta(minutes=5)
+REFRESHED_TOKEN_HEADER = "X-Refreshed-Token"
+
+
+def refreshed_token(authorization: Optional[str]) -> Optional[str]:
+    """A renewed copy of a valid Bearer JWT that is due for refresh, else None."""
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    try:
+        payload = jwt.decode(
+            authorization[7:], settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]
+        )
+    except jwt.PyJWTError:
+        return None  # expired, or an API token sent as a Bearer token
+    lifetime = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
+    remaining = datetime.utcfromtimestamp(payload["exp"]) - datetime.utcnow()
+    if remaining > lifetime - REFRESH_AFTER:
+        return None
+    payload.pop("exp")
+    return create_access_token(payload)
+
+
 def get_current_user(
     request: Request,
     api_token: Optional[str] = Depends(api_key_header),

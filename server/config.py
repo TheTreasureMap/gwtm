@@ -53,8 +53,11 @@ class Settings(BaseSettings):
         default_factory=lambda: os.urandom(16).hex(), env="JWT_SECRET_KEY"
     )
     JWT_ALGORITHM: str = Field("HS256", env="JWT_ALGORITHM")
+    # Idle timeout: each request reissues the token (see refreshed_token), so a session ends only after
+    # this long without activity. There is no server-side revocation, so it is also how long a leaked
+    # token stays valid.
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(
-        30, env="JWT_ACCESS_TOKEN_EXPIRE_MINUTES"
+        24 * 60, env="JWT_ACCESS_TOKEN_EXPIRE_MINUTES"
     )
 
     # External services

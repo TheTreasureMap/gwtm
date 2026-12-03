@@ -78,6 +78,9 @@ client.interceptors.request.use(
 // Response interceptor with fallback support
 client.interceptors.response.use(
 	(response) => {
+		// The API renews the login token on activity; see sliding_session in server/main.py.
+		const refreshed = response.headers['x-refreshed-token'];
+		if (browser && refreshed) localStorage.setItem('access_token', refreshed);
 		if (browser && import.meta.env.DEV) {
 			console.log(
 				`GWTM API Response: ${response.config.method?.toUpperCase()} ${response.config.url}`,
