@@ -6,6 +6,7 @@ import jwt
 
 from server.auth.auth import REFRESH_AFTER, create_access_token, refreshed_token
 from server.config import settings
+from server.utils.tokens import decode_reset_token, generate_reset_token
 
 LIFETIME = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
 CLAIMS = {"sub": "7", "username": "u", "email": "u@example.org"}
@@ -31,3 +32,9 @@ def test_expired_api_token_and_missing_headers_are_ignored():
     assert refreshed_token("Bearer test_token_user_002") is None
     assert refreshed_token(None) is None
     assert refreshed_token("Basic abc") is None
+
+
+def test_email_link_tokens_keep_their_expiry():
+    reset = generate_reset_token(7, "hash")
+    decode_reset_token(reset)  # a valid reset token
+    assert refreshed_token("Bearer " + reset) is None

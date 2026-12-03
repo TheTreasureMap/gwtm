@@ -103,6 +103,8 @@ def refreshed_token(authorization: Optional[str]) -> Optional[str]:
         )
     except jwt.PyJWTError:
         return None  # expired, or an API token sent as a Bearer token
+    if "sub" not in payload:
+        return None  # an email-link token (verification, password reset), which must keep its expiry
     lifetime = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
     remaining = datetime.utcfromtimestamp(payload["exp"]) - datetime.utcnow()
     if remaining > lifetime - REFRESH_AFTER:

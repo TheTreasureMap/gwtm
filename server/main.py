@@ -92,10 +92,10 @@ async def deprecation_warning_header(request: Request, call_next):
 
 @app.middleware("http")
 async def sliding_session(request: Request, call_next):
-    # Any request from a logged-in page renews its token, public routes included, so the session
-    # expires only after JWT_ACCESS_TOKEN_EXPIRE_MINUTES of inactivity.
+    # Any successful request from a logged-in page renews its token, public routes included, so the
+    # session expires only after JWT_ACCESS_TOKEN_EXPIRE_MINUTES of inactivity.
     response = await call_next(request)
-    if response.status_code != 401:
+    if response.status_code < 400:
         token = refreshed_token(request.headers.get("authorization"))
         if token:
             response.headers[REFRESHED_TOKEN_HEADER] = token
