@@ -122,7 +122,7 @@ def test_reset_token_round_trips():
     user_id, fingerprint = tokens.decode_reset_token(token)
 
     assert user_id == user.id
-    assert tokens.reset_token_matches(fingerprint, user.password_hash)
+    assert tokens.fingerprint_matches(fingerprint, user.password_hash)
 
 
 def test_reset_token_stops_matching_after_password_change():
@@ -133,7 +133,7 @@ def test_reset_token_stops_matching_after_password_change():
 
     user.set_password(NEW_PASSWORD)
 
-    assert not tokens.reset_token_matches(fingerprint, user.password_hash)
+    assert not tokens.fingerprint_matches(fingerprint, user.password_hash)
 
 
 def test_verification_token_is_not_a_reset_token():

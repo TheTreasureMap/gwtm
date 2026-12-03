@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from server.auth import auth
+from server.utils import tokens
 from server.utils.audit import MAX_BODY_BYTES
 from tests.unit.test_audit import FakeUser, make_request
 
@@ -189,3 +190,43 @@ class TestBufferBodyForTokenFallback:
         asyncio.run(auth.buffer_body_for_token_fallback(request))
 
         assert not hasattr(request, "_body")
+
+
+class FirstQueryDB(FakeDB):
+    """Finds the user by id only, so the API-token fallbacks find nothing, as with a real login JWT."""
+
+    def query(self, *args, **kwargs):
+        result = self.result if self.queries == 0 else None
+        self.queries += 1
+        return FakeQuery(result, self.filters)
+
+
+class TestLoginTokenPasswordFingerprint:
+    """A login token carries a fingerprint of the password, so a password reset ends every session."""
+
+    def login_token(self, password_hash, **claims):
+        return auth.create_access_token(
+            {"sub": "370", "pwf": tokens.password_fingerprint(password_hash), **claims}
+        )
+
+    def resolve(self, token, user):
+        return auth.get_current_user(
+            request=make_request(), api_token=None, jwt_token=token, db=FirstQueryDB(user)
+        )
+
+    def test_matching_fingerprint_resolves_user(self, recorded):
+        user = FakeUser()
+        user.password_hash = "hash-1"
+        assert self.resolve(self.login_token("hash-1"), user) is user
+
+    def test_token_from_before_password_reset_is_rejected(self, recorded):
+        user = FakeUser()
+        user.password_hash = "hash-2"
+        with pytest.raises(HTTPException) as exc:
+            self.resolve(self.login_token("hash-1"), user)
+        assert exc.value.status_code == 401
+
+    def test_token_without_fingerprint_still_resolves_until_it_expires(self, recorded):
+        user = FakeUser()
+        user.password_hash = "hash-1"
+        assert self.resolve(auth.create_access_token({"sub": "370"}), user) is user
