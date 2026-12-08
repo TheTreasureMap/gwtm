@@ -211,8 +211,12 @@
 	}
 
 	function handleAladinError(event: CustomEvent) {
-		error = event.detail.message;
-		loading = false;
+		// Only the sky map failed: AladinVisualization shows the error with a Retry button.
+		// Keep the rest of the page and load its data; a successful retry draws the overlays.
+		console.warn('Sky map unavailable:', event.detail.message);
+		loadVisualizationData().finally(() => {
+			loading = false;
+		});
 	}
 
 	// Visualization data loading and management
