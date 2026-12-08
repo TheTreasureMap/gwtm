@@ -19,10 +19,11 @@
 
 @prop {any[]} footprintData - Array of instrument footprint data
 @prop {boolean} expanded - Whether panel is expanded
+@prop {Set<number>} hiddenIds - IDs of instruments the user has hidden
 
 @event toggle - Panel expanded/collapsed
-@event toggleInstrument - Individual instrument toggled
-@event toggleAllInstruments - All instruments toggled
+@event toggleInstrument - Individual instrument toggled ({ id, show })
+@event toggleAllInstruments - All instruments shown or hidden ({ show })
 -->
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
@@ -30,7 +31,7 @@
 
 	const dispatch = createEventDispatcher<{
 		toggle: { expanded: boolean };
-		toggleInstrument: { target: HTMLInputElement; checked: boolean };
+		toggleInstrument: { id: number; show: boolean };
 		toggleAllInstruments: { show: boolean };
 	}>();
 
@@ -51,14 +52,15 @@
 	// null = still fetching; [] = fetched but empty; [...] = has data
 	$: loading = footprintData === null;
 
-	// Per-instrument visibility state, initialised to true when data loads
-	let visibleInstruments: Record<string, boolean> = {};
-	$: {
-		(footprintData || []).forEach((inst, i) => {
-			const key = inst.name || `inst-${i}`;
-			if (!(key in visibleInstruments)) visibleInstruments[key] = true;
-		});
-	}
+	/**
+	 * IDs of instruments the user has hidden. Owned by the page, so it survives the footprint
+	 * data being reloaded (a new pointing status) and keeps the checkboxes in step with the map.
+	 * Keyed by instrument ID: colours are assigned per request and can move between instruments.
+	 * @type {Set<number>}
+	 */
+	export let hiddenIds: Set<number> = new Set();
+
+	$: anyShown = (footprintData || []).some((inst) => !hiddenIds.has(inst.id));
 
 	function handleToggle() {
 		expanded = !expanded;
@@ -66,14 +68,11 @@
 	}
 
 	function handleToggleAll() {
-		dispatch('toggleAllInstruments', { show: !expanded });
+		dispatch('toggleAllInstruments', { show: !anyShown });
 	}
 
-	function handleInstrumentToggle(e: Event, key: string) {
-		const target = e.target as HTMLInputElement;
-		visibleInstruments[key] = target.checked;
-		visibleInstruments = visibleInstruments; // trigger reactivity
-		dispatch('toggleInstrument', { target, checked: target.checked });
+	function handleInstrumentToggle(e: Event, id: number) {
+		dispatch('toggleInstrument', { id, show: (e.target as HTMLInputElement).checked });
 	}
 </script>
 
@@ -94,8 +93,9 @@
 		<button
 			class="action-btn px-3 py-1 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 transition-colors"
 			on:click={handleToggleAll}
+			disabled={loading || !footprintData?.length}
 		>
-			{expanded ? 'Hide' : 'Show'}
+			{anyShown ? 'Hide all' : 'Show all'}
 		</button>
 
 		<h4 class="text-sm font-medium flex-1" class:text-gray-500={loading}>
@@ -110,16 +110,14 @@
 				<LoadingState message="Loading instruments..." size="small" />
 			{:else if footprintData && Array.isArray(footprintData)}
 				<div class="instrument-list space-y-2">
-					{#each footprintData as inst, i}
-						{@const key = inst.name || `inst-${i}`}
+					{#each footprintData as inst, i (inst.id ?? i)}
 						<label
 							class="flex items-center gap-2 p-1 hover:bg-white rounded transition-colors cursor-pointer"
 						>
 							<input
 								type="checkbox"
-								checked={visibleInstruments[key] ?? true}
-								data-color={inst.color || '#ff0000'}
-								on:change={(e) => handleInstrumentToggle(e, key)}
+								checked={!hiddenIds.has(inst.id)}
+								on:change={(e) => handleInstrumentToggle(e, inst.id)}
 								class="w-3 h-3"
 							/>
 							<span

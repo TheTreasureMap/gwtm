@@ -89,8 +89,14 @@
 	let alertDataProcessingService: AlertDataProcessingService;
 	let plotlyContainer: HTMLDivElement | null = null;
 
-	// Tracks which instrument colors the user has explicitly hidden
-	let hiddenInstrumentColors: Set<string> = new Set();
+	// IDs of instruments the user has hidden; drives both the checkboxes and the map
+	let hiddenInstrumentIds: Set<number> = new Set();
+	// A different event starts with every instrument shown (alert-type switches keep the choice)
+	let hiddenForGraceid = graceid;
+	$: if (graceid !== hiddenForGraceid) {
+		hiddenForGraceid = graceid;
+		hiddenInstrumentIds = new Set();
+	}
 
 	onMount(async () => {
 		// Load alert types first (before visualization)
@@ -462,7 +468,7 @@
 			if (overlayManager) {
 				overlayManager.clearDataOverlays();
 				// Sync current hidden instrument state so footprints are re-added correctly
-				overlayManager.setHiddenInstruments(hiddenInstrumentColors);
+				overlayManager.setHiddenInstruments(hiddenInstrumentIds);
 			}
 
 			// Add sun and moon overlays (always shown like in Flask)
@@ -617,7 +623,7 @@
 
 	function filterFootprintsByTime() {
 		if (overlayManager) {
-			overlayManager.setHiddenInstruments(hiddenInstrumentColors);
+			overlayManager.setHiddenInstruments(hiddenInstrumentIds);
 			overlayManager.filterFootprintsByTime();
 		}
 	}
@@ -654,25 +660,25 @@
 	}
 
 	// FollowUp Controls event handlers
-	function handleToggleInstrument(event: CustomEvent) {
-		const { target, checked } = event.detail;
-		const color = target.dataset?.color;
-		if (color) {
-			if (!checked) {
-				hiddenInstrumentColors = new Set([...hiddenInstrumentColors, color]);
-			} else {
-				hiddenInstrumentColors = new Set([...hiddenInstrumentColors].filter((c) => c !== color));
-			}
-		}
-		const overlayLists = overlayManager?.getOverlayLists();
-		if (overlayLists) {
-			toggleInstrumentOverlay(target, overlayLists.instOverlays as any[]);
-		}
+	function handleToggleInstrument(event: CustomEvent<{ id: number; show: boolean }>) {
+		const { id, show } = event.detail;
+		const hidden = new Set(hiddenInstrumentIds);
+		if (show) hidden.delete(id);
+		else hidden.add(id);
+		setHiddenInstruments(hidden);
 	}
 
-	function handleToggleAllInstruments(event: CustomEvent) {
-		const { show } = event.detail;
-		toggleAllInstruments(show);
+	function handleToggleAllInstruments(event: CustomEvent<{ show: boolean }>) {
+		const ids = (footprintData || []).map((inst: any) => inst.id);
+		setHiddenInstruments(event.detail.show ? new Set() : new Set(ids));
+	}
+
+	function setHiddenInstruments(hidden: Set<number>) {
+		hiddenInstrumentIds = hidden;
+		if (overlayManager) {
+			overlayManager.setHiddenInstruments(hidden);
+			overlayManager.applyInstrumentVisibility();
+		}
 	}
 
 	function handleToggleMarkerGroup(event: CustomEvent) {
@@ -748,61 +754,6 @@
 	}
 
 	// Helper functions
-	function toggleInstrumentOverlay(target: any, overlayList: any[]) {
-		if (!target || !overlayList) return;
-
-		try {
-			const targetColor = target.dataset?.color;
-			if (!targetColor) return;
-
-			// Find overlay by color (matching Flask pattern)
-			for (const overlay of overlayList) {
-				if ((overlay as any).tocolor === targetColor) {
-					if (target.checked) {
-						(overlay as any).contour?.show();
-						(overlay as any).toshow = true;
-					} else {
-						(overlay as any).contour?.hide();
-						(overlay as any).toshow = false;
-					}
-					break;
-				}
-			}
-
-			if (aladin) {
-				aladin.view.requestRedraw();
-			}
-		} catch (err) {
-			console.error('Failed to toggle instrument overlay:', err);
-		}
-	}
-
-	function toggleAllInstruments(show: boolean) {
-		const overlayLists = overlayManager?.getOverlayLists();
-		if (!overlayLists || !(overlayLists.instOverlays as any[])) return;
-
-		try {
-			(overlayLists.instOverlays as any[]).forEach((overlay: any) => {
-				if (overlay.contour) {
-					show ? overlay.contour.show() : overlay.contour.hide();
-					overlay.toshow = show;
-				}
-			});
-
-			// Update all checkboxes
-			const checkboxes = document.querySelectorAll('.instruments-list input[type="checkbox"]');
-			checkboxes.forEach((checkbox: any) => {
-				checkbox.checked = show;
-			});
-
-			if (aladin) {
-				aladin.view.requestRedraw();
-			}
-		} catch (err) {
-			console.error('Failed to toggle all instruments:', err);
-		}
-	}
-
 	// Animation functions delegated to OverlayManager
 
 	// Data loading functions
@@ -1113,6 +1064,7 @@
 					on:loadData={handleLoadData}
 					on:setGalaxyLimit={handleSetGalaxyLimit}
 					{limitedGalaxyData}
+					{hiddenInstrumentIds}
 				/>
 				<TeglonPanel {graceid} {aladin} />
 			</div>

@@ -109,6 +109,9 @@ async def get_alert_instruments_footprints(
     instrumentinfo = (
         db.query(Instrument.instrument_name, Instrument.nickname, Instrument.id)
         .filter(Instrument.id.in_(instrument_ids))
+        # Colours are handed out in this order, so fix it: unordered, an instrument's colour
+        # could change from one request to the next.
+        .order_by(Instrument.id)
         .all()
     )
 
