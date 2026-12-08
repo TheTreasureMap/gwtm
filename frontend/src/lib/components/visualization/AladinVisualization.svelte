@@ -323,6 +323,23 @@
 </div>
 
 <style>
+	/* Aladin's layers ("overlays") menu caps its height but sets overflow-y: none (not a valid
+	   value, so it falls back to visible) and hides the scrollbar, so with an overlay per
+	   instrument the list ran off the end and couldn't be scrolled. Let it scroll within the map,
+	   and keep the wheel from scrolling the page once the end of the list is reached. */
+	.aladin-container :global(.aladin-stack-box) {
+		max-height: min(500px, calc(100% - 4rem));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+		-ms-overflow-style: auto;
+	}
+
+	.aladin-container :global(.aladin-stack-box::-webkit-scrollbar) {
+		display: block;
+		width: 8px;
+	}
+
 	.aladin-container {
 		width: 100%;
 		height: 640px;
