@@ -17,7 +17,6 @@
 	import TimeControls from './TimeControls.svelte';
 	import EventExplorer from './EventExplorer.svelte';
 	import OverlayManager from './OverlayManager.svelte';
-	import TeglonPanel from '../teglon/TeglonPanel.svelte';
 
 	// Import service components
 	import DataLoaderService from './services/DataLoaderService.svelte';
@@ -1114,7 +1113,6 @@
 					on:setGalaxyLimit={handleSetGalaxyLimit}
 					{limitedGalaxyData}
 				/>
-				<TeglonPanel {graceid} {aladin} />
 			</div>
 		</div>
 
@@ -1135,6 +1133,8 @@
 			{loading}
 			{coverageLoading}
 			{error}
+			{graceid}
+			{aladin}
 			bind:plotlyContainer
 			instruments={footprintData
 				? footprintData

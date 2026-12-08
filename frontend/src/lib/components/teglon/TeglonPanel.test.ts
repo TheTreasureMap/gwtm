@@ -152,6 +152,35 @@ describe('TeglonPanel', () => {
 		expect(mocked.run).toHaveBeenCalledWith('run-1');
 	});
 
+	it("shows a run's stage and time taken while it is followed, and clears them when done", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		mocked.startPlannedRun.mockResolvedValue({
+			status: 202,
+			data: { task_id: 'p-1', state: 'PENDING' }
+		});
+		mocked.run
+			.mockResolvedValueOnce({ status: 200, data: { task_id: 'p-1', state: 'STARTED' } })
+			.mockResolvedValueOnce({ status: 200, data: { task_id: 'p-1', state: 'SUCCESS' } });
+		mocked.table.mockResolvedValue({ status: 200, data: TABLE });
+		render(TeglonPanel, { graceid: 'S1' });
+		await fireEvent.click(
+			await screen.findByRole('checkbox', { name: 'Avoid fields others have planned' })
+		);
+		await chooseInstrumentAndRequest();
+
+		const current = () => screen.getByRole('listitem', { current: 'step' }).textContent?.trim();
+		await waitFor(() => expect(current()).toBe('Queued'));
+		expect(screen.getByText(/checking again every 10 s/)).toBeTruthy();
+
+		await vi.advanceTimersByTimeAsync(10000);
+		await waitFor(() => expect(current()).toBe('Running'));
+		expect(screen.getByText(/^0:1\d elapsed/)).toBeTruthy();
+
+		await vi.advanceTimersByTimeAsync(10000);
+		expect(await screen.findByText('F1')).toBeTruthy();
+		expect(screen.queryByRole('list', { name: 'Progress' })).toBeNull();
+	});
+
 	it('starts a planned run first when avoiding planned pointings', async () => {
 		mocked.startPlannedRun.mockResolvedValue({
 			status: 200,

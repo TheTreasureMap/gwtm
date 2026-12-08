@@ -29,7 +29,12 @@ describe('afterTable', () => {
 			status: 404,
 			data: { message: 'Teglon is setting up', task_id: 't-1', state: 'STARTED' }
 		});
-		expect(step).toEqual({ kind: 'wait', taskId: 't-1', message: 'Teglon is setting up' });
+		expect(step).toEqual({
+			kind: 'wait',
+			taskId: 't-1',
+			message: 'Teglon is setting up',
+			stage: 'running'
+		});
 	});
 
 	it('reports a failed setup run as a failure', () => {
@@ -110,7 +115,9 @@ describe('afterRun', () => {
 
 	it('waits while a run is queued or running', () => {
 		const step = afterRun({ status: 202, data: { task_id: 't-2', state: 'PENDING' } });
-		expect(step).toMatchObject({ kind: 'wait', taskId: 't-2' });
+		expect(step).toMatchObject({ kind: 'wait', taskId: 't-2', stage: 'queued' });
+		const running = afterRun({ status: 202, data: { task_id: 't-2', state: 'STARTED' } });
+		expect(running).toMatchObject({ kind: 'wait', stage: 'running' });
 	});
 
 	it('reports a failed run with its error', () => {

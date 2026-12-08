@@ -43,11 +43,16 @@ export interface Reply {
 // What to do with a reply.
 export type Step =
 	| { kind: 'ready'; table: SuggestedTable }
-	| { kind: 'wait'; taskId: string; message: string }
+	| { kind: 'wait'; taskId: string; message: string; stage: Stage }
 	| { kind: 'fetch' }
 	| { kind: 'stop'; message: string; failed: boolean };
 
 const ACTIVE = new Set(['PENDING', 'STARTED']);
+
+// Where a Teglon run is, for the progress display. Teglon reports only its Celery state, not a
+// percentage: PENDING is waiting for a worker, STARTED is being worked on.
+export type Stage = 'queued' | 'running';
+const stageOf = (state: string | undefined): Stage => (state === 'PENDING' ? 'queued' : 'running');
 const WORKING = 'Teglon is working out suggested pointings for this instrument.';
 
 // gwtm's login check is the only source of a 401 here: the backend turns Teglon's own 401s into 502s.
@@ -73,7 +78,12 @@ export function afterTable(reply: Reply): Step {
 	const run = reply.data;
 	if (reply.status === 404 && run?.task_id) {
 		if (ACTIVE.has(run.state))
-			return { kind: 'wait', taskId: run.task_id, message: messageOf(reply) };
+			return {
+				kind: 'wait',
+				taskId: run.task_id,
+				message: messageOf(reply),
+				stage: stageOf(run.state)
+			};
 		return { kind: 'stop', message: messageOf(reply), failed: run.state === 'FAILURE' };
 	}
 	return { kind: 'stop', message: messageOf(reply), failed: reply.status >= 500 };
@@ -86,7 +96,9 @@ export function afterRun(reply: Reply): Step {
 		return { kind: 'stop', message: messageOf(reply), failed: reply.status >= 500 };
 	}
 	if (run.state === 'SUCCESS') return { kind: 'fetch' };
-	if (ACTIVE.has(run.state)) return { kind: 'wait', taskId: run.task_id, message: WORKING };
+	if (ACTIVE.has(run.state)) {
+		return { kind: 'wait', taskId: run.task_id, message: WORKING, stage: stageOf(run.state) };
+	}
 	return {
 		kind: 'stop',
 		message: `Teglon couldn't work out suggested pointings: ${run.error || run.state}`,
