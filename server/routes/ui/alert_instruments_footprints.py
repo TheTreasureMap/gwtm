@@ -1,5 +1,7 @@
 """Get alert instruments footprints endpoint."""
 
+import colorsys
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
@@ -10,6 +12,18 @@ from server.db.models.pointing import Pointing
 from server.db.models.gw_alert import GWAlert
 
 router = APIRouter(tags=["UI"])
+
+
+def fallback_color(instrument_id: int) -> str:
+    """A colour for an instrument past the end of the palette.
+
+    Hues are spread by the golden angle so neighbouring IDs get clearly different colours, and
+    saturation and lightness are fixed so every colour shows up on the sky map. Derived from the
+    ID, so an instrument keeps its colour from one request to the next.
+    """
+    hue = (instrument_id * 0.618033988749895) % 1.0
+    r, g, b = colorsys.hls_to_rgb(hue, 0.6, 0.85)
+    return "#{:02x}{:02x}{:02x}".format(round(r * 255), round(g * 255), round(b * 255))
 
 
 @router.get("/ajax_alertinstruments_footprints")
@@ -158,7 +172,8 @@ async def get_alert_instruments_footprints(
         try:
             color = colorlist[i]
         except IndexError:
-            color = "#" + format(inst.id % 0xFFFFFF, "06x")
+            # Was "#" + the ID in hex, which for every real ID is a near-black blue
+            color = fallback_color(inst.id)
 
         footprint_ccds = [
             x.footprint for x in footprintinfo if x.instrumentid == inst.id
