@@ -8,7 +8,9 @@ import {
 	contourPolygons,
 	drawContours,
 	CONTOUR_STYLE,
-	groupInstruments
+	groupInstruments,
+	tableFilename,
+	downloadJson
 } from './teglon';
 
 const table = {
@@ -285,5 +287,55 @@ describe('groupInstruments', () => {
 	it('ignores reporting instruments that are not in the list (e.g. spectroscopic)', () => {
 		const groups = groupInstruments(all.slice(0, 1), [{ id: 99, num_pointings: 3 }], []);
 		expect(groups.reporting).toEqual([]);
+	});
+});
+
+describe('tableFilename', () => {
+	it('names the event and instrument, with characters safe for a file name', () => {
+		expect(tableFilename('S251112cm', 'Sinistro (Las Cumbres 1m)', false)).toBe(
+			'teglon_S251112cm_Sinistro-Las-Cumbres-1m.json'
+		);
+	});
+
+	it('marks tables made avoiding planned pointings', () => {
+		expect(tableFilename('S1', 'ZTF', true)).toBe('teglon_S1_ZTF_avoid-planned.json');
+	});
+
+	it('still names a file when the instrument name has no usable characters', () => {
+		expect(tableFilename('S1', '???', false)).toBe('teglon_S1_instrument.json');
+	});
+});
+
+describe('downloadJson', () => {
+	it('saves the data as a pretty-printed JSON file and releases the URL', async () => {
+		let saved: Blob | undefined;
+		const create = vi.fn((blob: Blob) => {
+			saved = blob;
+			return 'blob:teglon';
+		});
+		const revoke = vi.fn();
+		Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+			this: HTMLAnchorElement
+		) {
+			expect(this.download).toBe('table.json');
+			expect(this.getAttribute('href')).toBe('blob:teglon');
+		});
+
+		downloadJson('table.json', { pointings: [{ ra: 1 }] });
+
+		expect(click).toHaveBeenCalledOnce();
+		expect(saved?.type).toBe('application/json');
+		// jsdom's Blob has no text(); FileReader reads it
+		const text = await new Promise<string>((resolve) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(reader.result as string);
+			reader.readAsText(saved!);
+		});
+		expect(text).toContain('\n  "pointings"');
+		expect(JSON.parse(text)).toEqual({ pointings: [{ ra: 1 }] });
+		expect(revoke).toHaveBeenCalledWith('blob:teglon');
+		expect(document.querySelector('a[download]')).toBeNull();
+		click.mockRestore();
 	});
 });

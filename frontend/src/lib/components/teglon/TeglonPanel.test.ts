@@ -27,6 +27,7 @@ vi.mock('./teglon', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('./teglon')>();
 	return {
 		...actual,
+		downloadJson: vi.fn(),
 		teglon: {
 			enabled: vi.fn(),
 			table: vi.fn(),
@@ -38,7 +39,7 @@ vi.mock('./teglon', async (importOriginal) => {
 });
 
 import { api } from '$lib/api';
-import { teglon } from './teglon';
+import { teglon, downloadJson } from './teglon';
 import TeglonPanel from './TeglonPanel.svelte';
 
 const mocked = teglon as unknown as Record<keyof typeof teglon, ReturnType<typeof vi.fn>>;
@@ -217,6 +218,27 @@ describe('TeglonPanel', () => {
 			graceid: 'S1',
 			statuses: 'planned,completed'
 		});
+	});
+
+	it('downloads the whole table, with its instrument, as JSON', async () => {
+		const full = { ...TABLE, prob_type: '4D', cum_prob: 0.9 };
+		mocked.table.mockResolvedValue({ status: 200, data: full });
+		render(TeglonPanel, { graceid: 'S1' });
+		await chooseInstrumentAndRequest();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Download JSON' }));
+		expect(downloadJson).toHaveBeenCalledWith('teglon_S1_Sinistro.json', {
+			...full,
+			instrument_id: 9,
+			instrument_name: 'Sinistro'
+		});
+	});
+
+	it('offers no download for an empty table', async () => {
+		mocked.table.mockResolvedValue({ status: 200, data: { ...TABLE, pointings: [] } });
+		render(TeglonPanel, { graceid: 'S1' });
+		await chooseInstrumentAndRequest();
+		await screen.findByText('Teglon has no suggested pointings for this instrument.');
+		expect(screen.queryByRole('button', { name: 'Download JSON' })).toBeNull();
 	});
 
 	it('starts a planned run first when avoiding planned pointings', async () => {

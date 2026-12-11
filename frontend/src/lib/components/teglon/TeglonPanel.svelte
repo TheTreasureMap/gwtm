@@ -14,6 +14,8 @@
 		formatProbability,
 		formatUtc,
 		groupInstruments,
+		tableFilename,
+		downloadJson,
 		messageOf,
 		contourPolygons,
 		drawContours,
@@ -184,6 +186,20 @@
 		} catch {
 			// Ordering only: keep the other groups
 		}
+	}
+
+	// The table as Teglon returned it (every column, not only those shown), plus the instrument.
+	// A table is cleared whenever the event, instrument or avoid-planned choice changes, so the
+	// current settings are the ones it was made with.
+	function downloadTable() {
+		if (!table || instrumentId === null) return;
+		const name =
+			instruments.find((i) => i.id === instrumentId)?.name ?? `instrument ${instrumentId}`;
+		downloadJson(tableFilename(graceid, name, excludePlanned), {
+			...table,
+			instrument_id: instrumentId,
+			instrument_name: name
+		});
 	}
 
 	async function loadContours(key: string) {
@@ -513,6 +529,14 @@
 						? ` · generated ${formatUtc(table.generated_at)}`
 						: ''}
 				</p>
+				{#if table.pointings.length > 0}
+					<button
+						class="px-3 py-1 border border-blue-600 text-blue-700 text-sm rounded hover:bg-blue-50"
+						on:click={downloadTable}
+					>
+						Download JSON
+					</button>
+				{/if}
 			{/if}
 		{/if}
 	</div>

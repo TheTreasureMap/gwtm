@@ -171,6 +171,31 @@ export interface AladinLib {
 	polygon(vertices: Polygon): unknown;
 }
 
+/** File name for a downloaded table, e.g. `teglon_S251112cm_Sinistro-Las-Cumbres-1m_avoid-planned.json`. */
+export function tableFilename(
+	graceid: string,
+	instrumentName: string,
+	avoidPlanned: boolean
+): string {
+	const slug = (text: string) => text.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+	const parts = ['teglon', slug(graceid), slug(instrumentName) || 'instrument'];
+	if (avoidPlanned) parts.push('avoid-planned');
+	return `${parts.join('_')}.json`;
+}
+
+/** Save data as a JSON file through the browser's download. */
+export function downloadJson(filename: string, data: unknown): void {
+	const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = filename;
+	document.body.appendChild(link);
+	link.click();
+	link.remove();
+	URL.revokeObjectURL(url);
+}
+
 // The instrument dropdown, in three groups: instruments with completed or planned pointings for
 // this event (most first), then instruments that have reported completed pointings for any event
 // (most first), then the rest A-Z.
@@ -211,8 +236,15 @@ export function groupInstruments(
 	for (const inst of all) {
 		const c = counts.get(inst.id);
 		if (c) {
-			const parts = [c.completed && `${c.completed} completed`, c.planned && `${c.planned} planned`];
-			event.push({ ...inst, detail: parts.filter(Boolean).join(', '), total: c.completed + c.planned });
+			const parts = [
+				c.completed && `${c.completed} completed`,
+				c.planned && `${c.planned} planned`
+			];
+			event.push({
+				...inst,
+				detail: parts.filter(Boolean).join(', '),
+				total: c.completed + c.planned
+			});
 		} else if (reported.get(inst.id)) {
 			const n = reported.get(inst.id)!;
 			others.push({ ...inst, detail: plural(n, 'pointing'), total: n });
