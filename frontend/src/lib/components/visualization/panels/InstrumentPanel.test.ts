@@ -43,6 +43,26 @@ describe('InstrumentPanel', () => {
 		expect(box('MASTER').checked).toBe(true);
 	});
 
+	it('keeps instruments that share a name separate (MASTER is reported as several)', async () => {
+		const masters = [
+			{ id: 102, name: 'MASTER', color: '#fabebe', contours: [] },
+			{ id: 103, name: 'MASTER', color: '#469990', contours: [] }
+		];
+		const toggled = vi.fn();
+		const { rerender } = render(InstrumentPanel, {
+			props: { footprintData: masters, hiddenIds: new Set<number>() },
+			events: { toggleInstrument: (e: CustomEvent) => toggled(e.detail) }
+		});
+		const [first, second] = screen.getAllByLabelText('MASTER') as HTMLInputElement[];
+
+		await fireEvent.click(first);
+		expect(toggled).toHaveBeenCalledWith({ id: 102, show: false });
+
+		await rerender({ hiddenIds: new Set([102]) });
+		expect(first.checked).toBe(false);
+		expect(second.checked).toBe(true);
+	});
+
 	it('hides all while any is shown, and shows all once all are hidden', async () => {
 		const { toggledAll, rerender } = setup(new Set([12]));
 		await fireEvent.click(screen.getByRole('button', { name: 'Hide all' }));
