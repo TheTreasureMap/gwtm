@@ -13,6 +13,7 @@
 		formatNumber,
 		formatProbability,
 		formatUtc,
+		groupInstruments,
 		messageOf,
 		contourPolygons,
 		drawContours,
@@ -37,6 +38,11 @@
 	export let enabled = false;
 	let instruments: { id: number; name: string }[] = [];
 	let instrumentsRequested = false;
+	// Only used to order the dropdown, so a failure to load either just leaves it A-Z
+	let reportingInstruments: { id: number; num_pointings?: number | null }[] = [];
+	let eventPointings: { instrumentid?: number; status?: string | number }[] = [];
+	let eventPointingsFor = '';
+	$: groups = groupInstruments(instruments, reportingInstruments, eventPointings);
 	let instrumentId: number | null = null;
 	let excludePlanned = false;
 
@@ -129,6 +135,8 @@
 	}
 
 	$: if (enabled && $auth.isAuthenticated && !instrumentsRequested) loadInstruments();
+	$: if (enabled && $auth.isAuthenticated && graceid !== eventPointingsFor)
+		loadEventPointings(graceid);
 
 	// A new event, instrument or avoid-planned choice makes any pending job and shown table stale.
 	const settingsKey = (event: string, id: number | null, avoidPlanned: boolean) =>
@@ -142,17 +150,39 @@
 	async function loadInstruments() {
 		instrumentsRequested = true;
 		try {
-			const list = await api.instruments.getInstruments({ type: 1 });
-			instruments = list
-				.map((i) => ({
-					id: i.id,
-					name: i.nickname ? `${i.instrument_name} (${i.nickname})` : i.instrument_name
-				}))
-				.sort((a, b) => a.name.localeCompare(b.name));
+			const [list, reporting] = await Promise.all([
+				api.instruments.getInstruments({ type: 1 }),
+				api.instruments.getReportingInstruments().catch(() => [])
+			]);
+			reportingInstruments = reporting;
+			instruments = list.map((i) => ({
+				id: i.id,
+				// Some instruments have the nickname "None" stored as text
+				name:
+					i.nickname && i.nickname !== 'None'
+						? `${i.instrument_name} (${i.nickname})`
+						: i.instrument_name
+			}));
 		} catch {
 			// Not retried automatically: a reactive retry would loop while the server is down.
 			message = 'Could not load the instrument list. Reload the page to try again.';
 			failed = true;
+		}
+	}
+
+	// Instruments with completed or planned pointings for this event go first in the dropdown.
+	async function loadEventPointings(event: string) {
+		eventPointingsFor = event;
+		eventPointings = [];
+		if (!event) return;
+		try {
+			const pointings = await api.pointings.getPointings({
+				graceid: event,
+				statuses: 'planned,completed'
+			});
+			if (event === eventPointingsFor) eventPointings = pointings;
+		} catch {
+			// Ordering only: keep the other groups
 		}
 	}
 
@@ -316,9 +346,31 @@
 						class="mt-1 block w-full border rounded px-2 py-1 text-sm"
 					>
 						<option value={null} disabled>Choose an instrument</option>
-						{#each instruments as instrument (instrument.id)}
-							<option value={instrument.id}>{instrument.name}</option>
-						{/each}
+						{#if groups.event.length}
+							<optgroup label="Pointings for this event">
+								{#each groups.event as instrument (instrument.id)}
+									<option value={instrument.id}>{instrument.name} — {instrument.detail}</option>
+								{/each}
+							</optgroup>
+						{/if}
+						{#if groups.reporting.length}
+							<optgroup label="Reported pointings for other events">
+								{#each groups.reporting as instrument (instrument.id)}
+									<option value={instrument.id}>{instrument.name} — {instrument.detail}</option>
+								{/each}
+							</optgroup>
+						{/if}
+						{#if groups.other.length}
+							<optgroup
+								label={groups.event.length || groups.reporting.length
+									? 'Other instruments'
+									: 'Instruments'}
+							>
+								{#each groups.other as instrument (instrument.id)}
+									<option value={instrument.id}>{instrument.name}</option>
+								{/each}
+							</optgroup>
+						{/if}
 					</select>
 				</label>
 				<label class="flex items-center gap-2 text-sm text-gray-700">

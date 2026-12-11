@@ -7,7 +7,8 @@ import {
 	formatUtc,
 	contourPolygons,
 	drawContours,
-	CONTOUR_STYLE
+	CONTOUR_STYLE,
+	groupInstruments
 } from './teglon';
 
 const table = {
@@ -233,5 +234,56 @@ describe('drawContours', () => {
 				]
 			}
 		]);
+	});
+});
+
+describe('groupInstruments', () => {
+	const all = [
+		{ id: 1, name: 'Alpha' },
+		{ id: 2, name: 'Bravo' },
+		{ id: 3, name: 'Charlie' },
+		{ id: 4, name: 'Delta' },
+		{ id: 5, name: 'Echo' }
+	];
+
+	it("puts this event's instruments first, then other reporters, then the rest A-Z", () => {
+		const groups = groupInstruments(
+			all,
+			[
+				{ id: 2, num_pointings: 50 },
+				{ id: 4, num_pointings: 7 },
+				{ id: 3, num_pointings: 1 }
+			],
+			[
+				{ instrumentid: 3, status: 'completed' },
+				{ instrumentid: 3, status: 'planned' },
+				{ instrumentid: 5, status: 'planned' },
+				{ instrumentid: 3, status: 'completed' },
+				{ instrumentid: 1, status: 'cancelled' }
+			]
+		);
+		expect(groups.event).toEqual([
+			{ id: 3, name: 'Charlie', detail: '2 completed, 1 planned' },
+			{ id: 5, name: 'Echo', detail: '1 planned' }
+		]);
+		// Charlie reported too, but it is already in the event group
+		expect(groups.reporting).toEqual([
+			{ id: 2, name: 'Bravo', detail: '50 pointings' },
+			{ id: 4, name: 'Delta', detail: '7 pointings' }
+		]);
+		// Cancelled pointings don't count
+		expect(groups.other).toEqual([{ id: 1, name: 'Alpha', detail: '' }]);
+	});
+
+	it('is plain A-Z when there are no pointings to go on', () => {
+		const groups = groupInstruments([...all].reverse(), [], []);
+		expect(groups.event).toEqual([]);
+		expect(groups.reporting).toEqual([]);
+		expect(groups.other.map((i) => i.name)).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']);
+	});
+
+	it('ignores reporting instruments that are not in the list (e.g. spectroscopic)', () => {
+		const groups = groupInstruments(all.slice(0, 1), [{ id: 99, num_pointings: 3 }], []);
+		expect(groups.reporting).toEqual([]);
 	});
 });
