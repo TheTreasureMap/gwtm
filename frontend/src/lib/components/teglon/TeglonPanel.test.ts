@@ -16,8 +16,10 @@ vi.mock('$lib/api', () => ({
 			getInstruments: vi.fn().mockResolvedValue([
 				{ id: 9, instrument_name: 'Sinistro', instrument_type: 1 },
 				{ id: 47, instrument_name: 'ZTF', instrument_type: 1 }
-			])
-		}
+			]),
+			getReportingInstruments: vi.fn().mockResolvedValue([])
+		},
+		pointings: { getPointings: vi.fn().mockResolvedValue([]) }
 	}
 }));
 
@@ -25,6 +27,7 @@ vi.mock('./teglon', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('./teglon')>();
 	return {
 		...actual,
+		downloadJson: vi.fn(),
 		teglon: {
 			enabled: vi.fn(),
 			table: vi.fn(),
@@ -36,7 +39,7 @@ vi.mock('./teglon', async (importOriginal) => {
 });
 
 import { api } from '$lib/api';
-import { teglon } from './teglon';
+import { teglon, downloadJson } from './teglon';
 import TeglonPanel from './TeglonPanel.svelte';
 
 const mocked = teglon as unknown as Record<keyof typeof teglon, ReturnType<typeof vi.fn>>;
@@ -150,6 +153,92 @@ describe('TeglonPanel', () => {
 		await vi.advanceTimersByTimeAsync(10000);
 		expect(await screen.findByText('F1')).toBeTruthy();
 		expect(mocked.run).toHaveBeenCalledWith('run-1');
+	});
+
+	it("shows a run's stage and time taken while it is followed, and clears them when done", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		mocked.startPlannedRun.mockResolvedValue({
+			status: 202,
+			data: { task_id: 'p-1', state: 'PENDING' }
+		});
+		mocked.run
+			.mockResolvedValueOnce({ status: 200, data: { task_id: 'p-1', state: 'STARTED' } })
+			.mockResolvedValueOnce({ status: 200, data: { task_id: 'p-1', state: 'SUCCESS' } });
+		mocked.table.mockResolvedValue({ status: 200, data: TABLE });
+		render(TeglonPanel, { graceid: 'S1' });
+		await fireEvent.click(
+			await screen.findByRole('checkbox', { name: 'Avoid fields others have planned' })
+		);
+		await chooseInstrumentAndRequest();
+
+		const current = () => screen.getByRole('listitem', { current: 'step' }).textContent?.trim();
+		await waitFor(() => expect(current()).toBe('Queued'));
+		expect(screen.getByText(/checking again every 10 s/)).toBeTruthy();
+
+		await vi.advanceTimersByTimeAsync(10000);
+		await waitFor(() => expect(current()).toBe('Running'));
+		expect(screen.getByText(/^0:1\d elapsed/)).toBeTruthy();
+
+		await vi.advanceTimersByTimeAsync(10000);
+		expect(await screen.findByText('F1')).toBeTruthy();
+		expect(screen.queryByRole('list', { name: 'Progress' })).toBeNull();
+	});
+
+	it("orders the instruments: this event's first, then other reporters, then the rest", async () => {
+		const instruments = api.instruments as unknown as Record<string, ReturnType<typeof vi.fn>>;
+		const pointings = (api as unknown as { pointings: Record<string, ReturnType<typeof vi.fn>> })
+			.pointings;
+		instruments.getInstruments.mockResolvedValueOnce([
+			{ id: 9, instrument_name: 'Sinistro', nickname: 'Las Cumbres 1m' },
+			{ id: 47, instrument_name: 'ZTF', nickname: 'None' },
+			{ id: 5, instrument_name: 'Alpha', nickname: null }
+		]);
+		instruments.getReportingInstruments.mockResolvedValueOnce([{ id: 47, num_pointings: 596 }]);
+		pointings.getPointings.mockResolvedValueOnce([
+			{ instrumentid: 9, status: 'planned' },
+			{ instrumentid: 9, status: 'completed' }
+		]);
+		render(TeglonPanel, { graceid: 'S1' });
+
+		const groups = await waitFor(() => {
+			const found = [...document.querySelectorAll('optgroup')];
+			expect(found).toHaveLength(3);
+			return found;
+		});
+		const labelled = groups.map((g) => [
+			g.label,
+			[...g.querySelectorAll('option')].map((o) => o.textContent?.trim())
+		]);
+		expect(labelled).toEqual([
+			['Pointings for this event', ['Sinistro (Las Cumbres 1m)']],
+			['Reported pointings for other events', ['ZTF']],
+			['Other instruments', ['Alpha']]
+		]);
+		expect(pointings.getPointings).toHaveBeenCalledWith({
+			graceid: 'S1',
+			statuses: 'planned,completed'
+		});
+	});
+
+	it('downloads the whole table, with its instrument, as JSON', async () => {
+		const full = { ...TABLE, prob_type: '4D', cum_prob: 0.9 };
+		mocked.table.mockResolvedValue({ status: 200, data: full });
+		render(TeglonPanel, { graceid: 'S1' });
+		await chooseInstrumentAndRequest();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Download JSON' }));
+		expect(downloadJson).toHaveBeenCalledWith('teglon_S1_Sinistro.json', {
+			...full,
+			instrument_id: 9,
+			instrument_name: 'Sinistro'
+		});
+	});
+
+	it('offers no download for an empty table', async () => {
+		mocked.table.mockResolvedValue({ status: 200, data: { ...TABLE, pointings: [] } });
+		render(TeglonPanel, { graceid: 'S1' });
+		await chooseInstrumentAndRequest();
+		await screen.findByText('Teglon has no suggested pointings for this instrument.');
+		expect(screen.queryByRole('button', { name: 'Download JSON' })).toBeNull();
 	});
 
 	it('starts a planned run first when avoiding planned pointings', async () => {

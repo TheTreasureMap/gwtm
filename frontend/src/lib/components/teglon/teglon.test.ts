@@ -7,7 +7,10 @@ import {
 	formatUtc,
 	contourPolygons,
 	drawContours,
-	CONTOUR_STYLE
+	CONTOUR_STYLE,
+	groupInstruments,
+	tableFilename,
+	downloadJson
 } from './teglon';
 
 const table = {
@@ -29,7 +32,12 @@ describe('afterTable', () => {
 			status: 404,
 			data: { message: 'Teglon is setting up', task_id: 't-1', state: 'STARTED' }
 		});
-		expect(step).toEqual({ kind: 'wait', taskId: 't-1', message: 'Teglon is setting up' });
+		expect(step).toEqual({
+			kind: 'wait',
+			taskId: 't-1',
+			message: 'Teglon is setting up',
+			stage: 'running'
+		});
 	});
 
 	it('reports a failed setup run as a failure', () => {
@@ -110,7 +118,9 @@ describe('afterRun', () => {
 
 	it('waits while a run is queued or running', () => {
 		const step = afterRun({ status: 202, data: { task_id: 't-2', state: 'PENDING' } });
-		expect(step).toMatchObject({ kind: 'wait', taskId: 't-2' });
+		expect(step).toMatchObject({ kind: 'wait', taskId: 't-2', stage: 'queued' });
+		const running = afterRun({ status: 202, data: { task_id: 't-2', state: 'STARTED' } });
+		expect(running).toMatchObject({ kind: 'wait', stage: 'running' });
 	});
 
 	it('reports a failed run with its error', () => {
@@ -226,5 +236,107 @@ describe('drawContours', () => {
 				]
 			}
 		]);
+	});
+});
+
+describe('groupInstruments', () => {
+	const all = [
+		{ id: 1, name: 'Alpha' },
+		{ id: 2, name: 'Bravo' },
+		{ id: 3, name: 'Charlie' },
+		{ id: 4, name: 'Delta' },
+		{ id: 5, name: 'Echo' }
+	];
+
+	it("puts this event's instruments first, then other reporters, then the rest A-Z", () => {
+		const groups = groupInstruments(
+			all,
+			[
+				{ id: 2, num_pointings: 50 },
+				{ id: 4, num_pointings: 7 },
+				{ id: 3, num_pointings: 1 }
+			],
+			[
+				{ instrumentid: 3, status: 'completed' },
+				{ instrumentid: 3, status: 'planned' },
+				{ instrumentid: 5, status: 'planned' },
+				{ instrumentid: 3, status: 'completed' },
+				{ instrumentid: 1, status: 'cancelled' }
+			]
+		);
+		// Charlie has 3 (completed and planned both count), Echo 1
+		expect(groups.event).toEqual([
+			{ id: 3, name: 'Charlie' },
+			{ id: 5, name: 'Echo' }
+		]);
+		// Charlie reported too, but it is already in the event group
+		expect(groups.reporting).toEqual([
+			{ id: 2, name: 'Bravo' },
+			{ id: 4, name: 'Delta' }
+		]);
+		// Cancelled pointings don't count
+		expect(groups.other).toEqual([{ id: 1, name: 'Alpha' }]);
+	});
+
+	it('is plain A-Z when there are no pointings to go on', () => {
+		const groups = groupInstruments([...all].reverse(), [], []);
+		expect(groups.event).toEqual([]);
+		expect(groups.reporting).toEqual([]);
+		expect(groups.other.map((i) => i.name)).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']);
+	});
+
+	it('ignores reporting instruments that are not in the list (e.g. spectroscopic)', () => {
+		const groups = groupInstruments(all.slice(0, 1), [{ id: 99, num_pointings: 3 }], []);
+		expect(groups.reporting).toEqual([]);
+	});
+});
+
+describe('tableFilename', () => {
+	it('names the event and instrument, with characters safe for a file name', () => {
+		expect(tableFilename('S251112cm', 'Sinistro (Las Cumbres 1m)', false)).toBe(
+			'teglon_S251112cm_Sinistro-Las-Cumbres-1m.json'
+		);
+	});
+
+	it('marks tables made avoiding planned pointings', () => {
+		expect(tableFilename('S1', 'ZTF', true)).toBe('teglon_S1_ZTF_avoid-planned.json');
+	});
+
+	it('still names a file when the instrument name has no usable characters', () => {
+		expect(tableFilename('S1', '???', false)).toBe('teglon_S1_instrument.json');
+	});
+});
+
+describe('downloadJson', () => {
+	it('saves the data as a pretty-printed JSON file and releases the URL', async () => {
+		let saved: Blob | undefined;
+		const create = vi.fn((blob: Blob) => {
+			saved = blob;
+			return 'blob:teglon';
+		});
+		const revoke = vi.fn();
+		Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+			this: HTMLAnchorElement
+		) {
+			expect(this.download).toBe('table.json');
+			expect(this.getAttribute('href')).toBe('blob:teglon');
+		});
+
+		downloadJson('table.json', { pointings: [{ ra: 1 }] });
+
+		expect(click).toHaveBeenCalledOnce();
+		expect(saved?.type).toBe('application/json');
+		// jsdom's Blob has no text(); FileReader reads it
+		const text = await new Promise<string>((resolve) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(reader.result as string);
+			reader.readAsText(saved!);
+		});
+		expect(text).toContain('\n  "pointings"');
+		expect(JSON.parse(text)).toEqual({ pointings: [{ ra: 1 }] });
+		expect(revoke).toHaveBeenCalledWith('blob:teglon');
+		expect(document.querySelector('a[download]')).toBeNull();
+		click.mockRestore();
 	});
 });

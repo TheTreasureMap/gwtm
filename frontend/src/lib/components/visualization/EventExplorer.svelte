@@ -5,6 +5,7 @@
 	import SummaryTab from './tabs/SummaryTab.svelte';
 	import CoverageCalculatorTab from './tabs/CoverageCalculatorTab.svelte';
 	import RenormalizeSkyMapTab from './tabs/RenormalizeSkyMapTab.svelte';
+	import TeglonPanel from '../teglon/TeglonPanel.svelte';
 
 	export let selectedAlert: GWAlertSchema | null = null;
 	export let loading: boolean = false;
@@ -12,6 +13,12 @@
 	export let error: string = '';
 	export let plotlyContainer: HTMLDivElement | null = null;
 	export let instruments: Array<{ id: number; name: string }> = [];
+	// For the Suggested Pointings tab, which draws Teglon's contours on the sky map
+	export let graceid: string = '';
+	export let aladin: any = null;
+
+	// Set by TeglonPanel; the tab is offered only when Teglon is switched on
+	let teglonEnabled = false;
 
 	const dispatch = createEventDispatcher<{
 		calculateCoverage: Record<string, unknown>;
@@ -65,6 +72,14 @@
 				class:tab-active={activeTab === 'renorm'}
 				on:click={() => (activeTab = 'renorm')}>Renormalize Skymap</button
 			>
+			{#if teglonEnabled}
+				<button
+					role="tab"
+					class="tab"
+					class:tab-active={activeTab === 'teglon'}
+					on:click={() => (activeTab = 'teglon')}>Suggested Pointings</button
+				>
+			{/if}
 		</div>
 
 		{#if activeTab === 'info'}
@@ -82,5 +97,13 @@
 				on:visualize={handleVisualizeRenormalizedSkymap}
 			/>
 		{/if}
+	</div>
+{/if}
+
+<!-- Outside the blocks above, and hidden rather than removed, so switching tabs (or the
+     event data reloading) doesn't stop a Teglon run or take its contours off the map. -->
+{#if graceid}
+	<div class="mt-4" hidden={loading || !!error || activeTab !== 'teglon'}>
+		<TeglonPanel {graceid} {aladin} bind:enabled={teglonEnabled} />
 	</div>
 {/if}

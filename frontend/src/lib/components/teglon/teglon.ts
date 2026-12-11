@@ -43,11 +43,16 @@ export interface Reply {
 // What to do with a reply.
 export type Step =
 	| { kind: 'ready'; table: SuggestedTable }
-	| { kind: 'wait'; taskId: string; message: string }
+	| { kind: 'wait'; taskId: string; message: string; stage: Stage }
 	| { kind: 'fetch' }
 	| { kind: 'stop'; message: string; failed: boolean };
 
 const ACTIVE = new Set(['PENDING', 'STARTED']);
+
+// Where a Teglon run is, for the progress display. Teglon reports only its Celery state, not a
+// percentage: PENDING is waiting for a worker, STARTED is being worked on.
+export type Stage = 'queued' | 'running';
+const stageOf = (state: string | undefined): Stage => (state === 'PENDING' ? 'queued' : 'running');
 const WORKING = 'Teglon is working out suggested pointings for this instrument.';
 
 // gwtm's login check is the only source of a 401 here: the backend turns Teglon's own 401s into 502s.
@@ -73,7 +78,12 @@ export function afterTable(reply: Reply): Step {
 	const run = reply.data;
 	if (reply.status === 404 && run?.task_id) {
 		if (ACTIVE.has(run.state))
-			return { kind: 'wait', taskId: run.task_id, message: messageOf(reply) };
+			return {
+				kind: 'wait',
+				taskId: run.task_id,
+				message: messageOf(reply),
+				stage: stageOf(run.state)
+			};
 		return { kind: 'stop', message: messageOf(reply), failed: run.state === 'FAILURE' };
 	}
 	return { kind: 'stop', message: messageOf(reply), failed: reply.status >= 500 };
@@ -86,7 +96,9 @@ export function afterRun(reply: Reply): Step {
 		return { kind: 'stop', message: messageOf(reply), failed: reply.status >= 500 };
 	}
 	if (run.state === 'SUCCESS') return { kind: 'fetch' };
-	if (ACTIVE.has(run.state)) return { kind: 'wait', taskId: run.task_id, message: WORKING };
+	if (ACTIVE.has(run.state)) {
+		return { kind: 'wait', taskId: run.task_id, message: WORKING, stage: stageOf(run.state) };
+	}
 	return {
 		kind: 'stop',
 		message: `Teglon couldn't work out suggested pointings: ${run.error || run.state}`,
@@ -157,6 +169,79 @@ export interface AladinLike {
 export interface AladinLib {
 	graphicOverlay(options: object): { addFootprints(footprints: unknown[]): void };
 	polygon(vertices: Polygon): unknown;
+}
+
+/** File name for a downloaded table, e.g. `teglon_S251112cm_Sinistro-Las-Cumbres-1m_avoid-planned.json`. */
+export function tableFilename(
+	graceid: string,
+	instrumentName: string,
+	avoidPlanned: boolean
+): string {
+	const slug = (text: string) => text.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+	const parts = ['teglon', slug(graceid), slug(instrumentName) || 'instrument'];
+	if (avoidPlanned) parts.push('avoid-planned');
+	return `${parts.join('_')}.json`;
+}
+
+/** Save data as a JSON file through the browser's download. */
+export function downloadJson(filename: string, data: unknown): void {
+	const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = filename;
+	document.body.appendChild(link);
+	link.click();
+	link.remove();
+	URL.revokeObjectURL(url);
+}
+
+// The instrument dropdown, in three groups: instruments with completed or planned pointings for
+// this event (most first), then instruments that have reported completed pointings for any event
+// (most first), then the rest A-Z. The counts only order the list; they are not shown.
+export interface InstrumentOption {
+	id: number;
+	name: string;
+}
+
+export interface InstrumentGroups {
+	event: InstrumentOption[];
+	reporting: InstrumentOption[];
+	other: InstrumentOption[];
+}
+
+export function groupInstruments(
+	all: InstrumentOption[],
+	reporting: { id: number; num_pointings?: number | null }[],
+	eventPointings: { instrumentid?: number; status?: string | number }[]
+): InstrumentGroups {
+	const eventCounts = new Map<number, number>();
+	for (const p of eventPointings) {
+		const status = String(p.status);
+		if (p.instrumentid === undefined || (status !== 'completed' && status !== 'planned')) continue;
+		eventCounts.set(p.instrumentid, (eventCounts.get(p.instrumentid) ?? 0) + 1);
+	}
+	const reported = new Map(reporting.map((r) => [r.id, r.num_pointings ?? 0]));
+
+	const event: { inst: InstrumentOption; n: number }[] = [];
+	const others: { inst: InstrumentOption; n: number }[] = [];
+	const rest: InstrumentOption[] = [];
+	for (const inst of all) {
+		const option = { id: inst.id, name: inst.name };
+		if (eventCounts.has(inst.id)) event.push({ inst: option, n: eventCounts.get(inst.id)! });
+		else if (reported.get(inst.id)) others.push({ inst: option, n: reported.get(inst.id)! });
+		else rest.push(option);
+	}
+	const byName = (a: InstrumentOption, b: InstrumentOption) => a.name.localeCompare(b.name);
+	const byCount = (
+		a: { inst: InstrumentOption; n: number },
+		b: { inst: InstrumentOption; n: number }
+	) => b.n - a.n || byName(a.inst, b.inst);
+	return {
+		event: event.sort(byCount).map((e) => e.inst),
+		reporting: others.sort(byCount).map((e) => e.inst),
+		other: rest.sort(byName)
+	};
 }
 
 export function formatNumber(value: number | null, digits: number): string {
