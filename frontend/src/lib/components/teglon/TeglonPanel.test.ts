@@ -210,8 +210,8 @@ describe('TeglonPanel', () => {
 			[...g.querySelectorAll('option')].map((o) => o.textContent?.trim())
 		]);
 		expect(labelled).toEqual([
-			['Pointings for this event', ['Sinistro (Las Cumbres 1m) — 1 completed, 1 planned']],
-			['Reported pointings for other events', ['ZTF — 596 pointings']],
+			['Pointings for this event', ['Sinistro (Las Cumbres 1m)']],
+			['Reported pointings for other events', ['ZTF']],
 			['Other instruments', ['Alpha']]
 		]);
 		expect(pointings.getPointings).toHaveBeenCalledWith({

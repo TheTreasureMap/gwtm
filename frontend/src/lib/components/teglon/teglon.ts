@@ -198,12 +198,10 @@ export function downloadJson(filename: string, data: unknown): void {
 
 // The instrument dropdown, in three groups: instruments with completed or planned pointings for
 // this event (most first), then instruments that have reported completed pointings for any event
-// (most first), then the rest A-Z.
+// (most first), then the rest A-Z. The counts only order the list; they are not shown.
 export interface InstrumentOption {
 	id: number;
 	name: string;
-	// Why it is in its group, e.g. "12 completed, 3 planned"; empty in the last group
-	detail: string;
 }
 
 export interface InstrumentGroups {
@@ -212,52 +210,36 @@ export interface InstrumentGroups {
 	other: InstrumentOption[];
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
 export function groupInstruments(
-	all: { id: number; name: string }[],
+	all: InstrumentOption[],
 	reporting: { id: number; num_pointings?: number | null }[],
 	eventPointings: { instrumentid?: number; status?: string | number }[]
 ): InstrumentGroups {
-	const counts = new Map<number, { completed: number; planned: number }>();
+	const eventCounts = new Map<number, number>();
 	for (const p of eventPointings) {
 		const status = String(p.status);
 		if (p.instrumentid === undefined || (status !== 'completed' && status !== 'planned')) continue;
-		const c = counts.get(p.instrumentid) ?? { completed: 0, planned: 0 };
-		c[status] += 1;
-		counts.set(p.instrumentid, c);
+		eventCounts.set(p.instrumentid, (eventCounts.get(p.instrumentid) ?? 0) + 1);
 	}
 	const reported = new Map(reporting.map((r) => [r.id, r.num_pointings ?? 0]));
-	const byName = (a: InstrumentOption, b: InstrumentOption) => a.name.localeCompare(b.name);
 
-	const event: (InstrumentOption & { total: number })[] = [];
-	const others: (InstrumentOption & { total: number })[] = [];
+	const event: { inst: InstrumentOption; n: number }[] = [];
+	const others: { inst: InstrumentOption; n: number }[] = [];
 	const rest: InstrumentOption[] = [];
 	for (const inst of all) {
-		const c = counts.get(inst.id);
-		if (c) {
-			const parts = [
-				c.completed && `${c.completed} completed`,
-				c.planned && `${c.planned} planned`
-			];
-			event.push({
-				...inst,
-				detail: parts.filter(Boolean).join(', '),
-				total: c.completed + c.planned
-			});
-		} else if (reported.get(inst.id)) {
-			const n = reported.get(inst.id)!;
-			others.push({ ...inst, detail: plural(n, 'pointing'), total: n });
-		} else {
-			rest.push({ ...inst, detail: '' });
-		}
+		const option = { id: inst.id, name: inst.name };
+		if (eventCounts.has(inst.id)) event.push({ inst: option, n: eventCounts.get(inst.id)! });
+		else if (reported.get(inst.id)) others.push({ inst: option, n: reported.get(inst.id)! });
+		else rest.push(option);
 	}
-	const byTotal = (a: { total: number; name: string }, b: { total: number; name: string }) =>
-		b.total - a.total || a.name.localeCompare(b.name);
-	const strip = ({ id, name, detail }: InstrumentOption) => ({ id, name, detail });
+	const byName = (a: InstrumentOption, b: InstrumentOption) => a.name.localeCompare(b.name);
+	const byCount = (
+		a: { inst: InstrumentOption; n: number },
+		b: { inst: InstrumentOption; n: number }
+	) => b.n - a.n || byName(a.inst, b.inst);
 	return {
-		event: event.sort(byTotal).map(strip),
-		reporting: others.sort(byTotal).map(strip),
+		event: event.sort(byCount).map((e) => e.inst),
+		reporting: others.sort(byCount).map((e) => e.inst),
 		other: rest.sort(byName)
 	};
 }

@@ -365,14 +365,14 @@
 						{#if groups.event.length}
 							<optgroup label="Pointings for this event">
 								{#each groups.event as instrument (instrument.id)}
-									<option value={instrument.id}>{instrument.name} — {instrument.detail}</option>
+									<option value={instrument.id}>{instrument.name}</option>
 								{/each}
 							</optgroup>
 						{/if}
 						{#if groups.reporting.length}
 							<optgroup label="Reported pointings for other events">
 								{#each groups.reporting as instrument (instrument.id)}
-									<option value={instrument.id}>{instrument.name} — {instrument.detail}</option>
+									<option value={instrument.id}>{instrument.name}</option>
 								{/each}
 							</optgroup>
 						{/if}

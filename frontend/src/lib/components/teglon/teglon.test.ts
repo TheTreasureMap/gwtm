@@ -264,17 +264,18 @@ describe('groupInstruments', () => {
 				{ instrumentid: 1, status: 'cancelled' }
 			]
 		);
+		// Charlie has 3 (completed and planned both count), Echo 1
 		expect(groups.event).toEqual([
-			{ id: 3, name: 'Charlie', detail: '2 completed, 1 planned' },
-			{ id: 5, name: 'Echo', detail: '1 planned' }
+			{ id: 3, name: 'Charlie' },
+			{ id: 5, name: 'Echo' }
 		]);
 		// Charlie reported too, but it is already in the event group
 		expect(groups.reporting).toEqual([
-			{ id: 2, name: 'Bravo', detail: '50 pointings' },
-			{ id: 4, name: 'Delta', detail: '7 pointings' }
+			{ id: 2, name: 'Bravo' },
+			{ id: 4, name: 'Delta' }
 		]);
 		// Cancelled pointings don't count
-		expect(groups.other).toEqual([{ id: 1, name: 'Alpha', detail: '' }]);
+		expect(groups.other).toEqual([{ id: 1, name: 'Alpha' }]);
 	});
 
 	it('is plain A-Z when there are no pointings to go on', () => {
