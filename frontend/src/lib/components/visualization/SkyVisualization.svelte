@@ -77,7 +77,6 @@
 	// Alert type management
 	let availableAlertTypes: any[] = [];
 	let isLoadingAlertTypes = false;
-	let isSwitchingAlert = false;
 
 	// Aladin instance reference
 	let aladin: any = null;
@@ -143,80 +142,16 @@
 		}
 	}
 
-	async function switchAlertType(alertType: string) {
-		if (!alertType || !availableAlertTypes.length || isSwitchingAlert) return;
-
-		const newAlertTab = availableAlertTypes.find((a) => a.alert_type === alertType);
-		if (newAlertTab && newAlertTab.original_alert.id !== selectedAlert?.id) {
-			isSwitchingAlert = true;
-
-			selectedAlert = newAlertTab.original_alert;
-			selectedAlertType = alertType;
-
-			// Clear existing data overlays only (preserve base sky survey to prevent flickering)
-			if (aladin) {
-				try {
-					if (overlayManager) {
-						overlayManager.clearDataOverlays();
-					}
-				} catch (err) {
-					console.warn('Error clearing overlays:', err);
-				}
-			}
-
-			// Reload visualization data for new alert
-			await loadVisualizationData();
-			updateVisualization();
-
-			// Navigate to new alert coordinates (matching Flask behavior)
-			if (
-				aladin &&
-				selectedAlert!.original_alert?.avgra !== undefined &&
-				selectedAlert!.original_alert?.avgdec !== undefined
-			) {
-				try {
-					aladin.gotoRaDec(
-						selectedAlert!.original_alert.avgra,
-						selectedAlert!.original_alert.avgdec
-					);
-				} catch (err) {
-					console.warn('Error navigating to coordinates:', err);
-				}
-			}
-
-			// Reset marker data (so they reload for new alert)
-			galaxyData = [];
-			candidateData = [];
-			icecubeData = [];
-			showGalaxies = false;
-			showCandidates = false;
-			showIceCube = false;
-
-			isSwitchingAlert = false;
-
-			// Reload footprint data for the new alert
-			await reloadFootprintData();
-		}
-	}
-
 	// Aladin event handlers
 	function handleAladinReady(event: CustomEvent) {
 		aladin = event.detail.aladin;
-
-		// Now that Aladin is ready, load and update visualization
-		loadVisualizationData().then(() => {
-			updateVisualization();
-			loading = false;
-		});
+		// Data is loaded on alert selection; if it lands after this, the data-loaded handler draws it.
+		updateVisualization();
 	}
 
 	function handleAladinError(event: CustomEvent) {
-		// Only the sky map failed: AladinVisualization shows the error with a Retry button.
-		// Keep the rest of the page and load its data; a successful retry draws the overlays.
+		// AladinVisualization shows the error with a Retry button; the rest of the page stays usable.
 		console.warn('Sky map unavailable:', event.detail.message);
-		loadVisualizationData().finally(() => {
-			loading = false;
-		});
 	}
 
 	// Visualization data loading and management
