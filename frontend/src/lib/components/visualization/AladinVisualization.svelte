@@ -208,52 +208,44 @@
 		console.log('initAladin called', { aladinContainer: !!aladinContainer, window: typeof window });
 
 		if (!aladinContainer || typeof window === 'undefined') {
-			console.log('Cannot initialize Aladin - missing container or window');
-			return;
+			throw new Error('missing container or window');
 		}
 
-		try {
-			const A = (window as any).A;
-			console.log('Aladin object:', A);
+		const A = (window as any).A;
+		console.log('Aladin object:', A);
 
-			// Set a unique ID for the container
-			aladinContainer.id = 'aladin-lite-div';
-			console.log('Container ID set to:', aladinContainer.id);
+		// Set a unique ID for the container
+		aladinContainer.id = 'aladin-lite-div';
+		console.log('Container ID set to:', aladinContainer.id);
 
-			// Calculate target coordinates
-			const target =
-				selectedAlert?.original_alert?.avgra && selectedAlert?.original_alert?.avgdec
-					? `${selectedAlert.original_alert.avgra} ${selectedAlert.original_alert.avgdec}`
-					: '0 0';
-			console.log('Target coordinates:', target);
+		// Calculate target coordinates
+		const target =
+			selectedAlert?.original_alert?.avgra && selectedAlert?.original_alert?.avgdec
+				? `${selectedAlert.original_alert.avgra} ${selectedAlert.original_alert.avgdec}`
+				: '0 0';
+		console.log('Target coordinates:', target);
 
-			// Aladin Lite v3 options
-			const aladinOptions = {
-				fov: 180, // Match Flask initial field of view (180 degrees, later set to 200 after data loads)
-				target: target,
-				showGotoControl: true,
-				showFullscreenControl: true,
-				showSimbadPointerControl: true,
-				showShareControl: true,
-				realFullscreen: false,
-				cooFrame: 'ICRSd',
-				showReticle: false, // Match Flask setting (false initially)
-				survey: baseSurvey,
-				// Usage logging posts to a CDS host on every viewer creation.
-				log: false
-			};
-			console.log('Aladin options:', aladinOptions);
+		// Aladin Lite v3 options
+		const aladinOptions = {
+			fov: 180, // Match Flask initial field of view (180 degrees, later set to 200 after data loads)
+			target: target,
+			showGotoControl: true,
+			showFullscreenControl: true,
+			showSimbadPointerControl: true,
+			showShareControl: true,
+			realFullscreen: false,
+			cooFrame: 'ICRSd',
+			showReticle: false, // Match Flask setting (false initially)
+			survey: baseSurvey,
+			// Usage logging posts to a CDS host on every viewer creation.
+			log: false
+		};
+		console.log('Aladin options:', aladinOptions);
 
-			// v3 requires async initialization via A.init promise (WASM loading)
-			await A.init;
-			aladin = A.aladin('#aladin-lite-div', aladinOptions);
-			console.log('Aladin instance created:', !!aladin);
-		} catch (err) {
-			console.error('Failed to initialize Aladin:', err);
-			aladinError = 'Failed to initialize sky map';
-			showLoadingSpinner = false;
-			dispatch('error', { message: 'Failed to initialize sky map' });
-		}
+		// v3 requires async initialization via A.init promise (WASM loading)
+		await A.init;
+		aladin = A.aladin('#aladin-lite-div', aladinOptions);
+		console.log('Aladin instance created:', !!aladin);
 	}
 
 	// Expose aladin instance to parent
