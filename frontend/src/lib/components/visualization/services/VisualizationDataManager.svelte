@@ -403,48 +403,6 @@
 	}
 
 	/**
-	 * Update display flags and reload data if needed
-	 */
-	export async function updateDisplaySettings(settings: {
-		showContours?: boolean;
-		showFootprints?: boolean;
-		showGrbCoverage?: boolean;
-	}): Promise<void> {
-		const {
-			showContours: newShowContours,
-			showFootprints: newShowFootprints,
-			showGrbCoverage: newShowGrbCoverage
-		} = settings;
-
-		let needsReload = false;
-
-		if (newShowContours !== undefined && newShowContours !== showContours) {
-			showContours = newShowContours;
-			needsReload = true;
-		}
-
-		if (newShowFootprints !== undefined && newShowFootprints !== showFootprints) {
-			showFootprints = newShowFootprints;
-			needsReload = true;
-		}
-
-		if (newShowGrbCoverage !== undefined && newShowGrbCoverage !== showGrbCoverage) {
-			showGrbCoverage = newShowGrbCoverage;
-			needsReload = true;
-		}
-
-		if (needsReload) {
-			await loadVisualizationData();
-		}
-
-		dispatch('display-settings-updated', {
-			showContours,
-			showFootprints,
-			showGrbCoverage
-		});
-	}
-
-	/**
 	 * Clear all visualization data
 	 */
 	export function clearVisualizationData(): void {
