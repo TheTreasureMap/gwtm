@@ -249,22 +249,10 @@ describe('groupInstruments', () => {
 	];
 
 	it("puts this event's instruments first, then other reporters, then the rest A-Z", () => {
-		const groups = groupInstruments(
-			all,
-			[
-				{ id: 2, num_pointings: 50 },
-				{ id: 4, num_pointings: 7 },
-				{ id: 3, num_pointings: 1 }
-			],
-			[
-				{ instrumentid: 3, status: 'completed' },
-				{ instrumentid: 3, status: 'planned' },
-				{ instrumentid: 5, status: 'planned' },
-				{ instrumentid: 3, status: 'completed' },
-				{ instrumentid: 1, status: 'cancelled' }
-			]
-		);
-		// Charlie has 3 (completed and planned both count), Echo 1
+		const groups = groupInstruments(all, {
+			event: { 3: 3, 5: 1 },
+			reporting: { 2: 50, 4: 7, 3: 1 }
+		});
 		expect(groups.event).toEqual([
 			{ id: 3, name: 'Charlie' },
 			{ id: 5, name: 'Echo' }
@@ -274,19 +262,18 @@ describe('groupInstruments', () => {
 			{ id: 2, name: 'Bravo' },
 			{ id: 4, name: 'Delta' }
 		]);
-		// Cancelled pointings don't count
 		expect(groups.other).toEqual([{ id: 1, name: 'Alpha' }]);
 	});
 
 	it('is plain A-Z when there are no pointings to go on', () => {
-		const groups = groupInstruments([...all].reverse(), [], []);
+		const groups = groupInstruments([...all].reverse(), { event: {}, reporting: {} });
 		expect(groups.event).toEqual([]);
 		expect(groups.reporting).toEqual([]);
 		expect(groups.other.map((i) => i.name)).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']);
 	});
 
 	it('ignores reporting instruments that are not in the list (e.g. spectroscopic)', () => {
-		const groups = groupInstruments(all.slice(0, 1), [{ id: 99, num_pointings: 3 }], []);
+		const groups = groupInstruments(all.slice(0, 1), { event: {}, reporting: { 99: 3 } });
 		expect(groups.reporting).toEqual([]);
 	});
 });

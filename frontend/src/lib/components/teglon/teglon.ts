@@ -130,7 +130,12 @@ export const teglon = {
 		call('post', '/planned_runs', { graceid, instrument_id: instrumentId }),
 	run: (taskId: string) => call('get', `/planned_runs/${encodeURIComponent(taskId)}`),
 	contours: (graceid: string, includePlanned: boolean) =>
-		call('get', '/contours', { graceid, include_planned: includePlanned })
+		call('get', '/contours', { graceid, include_planned: includePlanned }),
+	instrumentCounts: async (graceid: string): Promise<InstrumentCounts> => {
+		const reply = await call('get', '/instrument_counts', { graceid });
+		if (reply.status !== 200) throw new Error(messageOf(reply));
+		return reply.data as unknown as InstrumentCounts;
+	}
 };
 
 // Teglon's own contour colours include the red gwtm uses for the GW contour, so they are ignored
@@ -204,6 +209,12 @@ export interface InstrumentOption {
 	name: string;
 }
 
+/** Pointings per instrument id, from /teglon/instrument_counts. JSON object keys are strings. */
+export interface InstrumentCounts {
+	event: Record<string, number>;
+	reporting: Record<string, number>;
+}
+
 export interface InstrumentGroups {
 	event: InstrumentOption[];
 	reporting: InstrumentOption[];
@@ -212,24 +223,17 @@ export interface InstrumentGroups {
 
 export function groupInstruments(
 	all: InstrumentOption[],
-	reporting: { id: number; num_pointings?: number | null }[],
-	eventPointings: { instrumentid?: number; status?: string | number }[]
+	counts: InstrumentCounts
 ): InstrumentGroups {
-	const eventCounts = new Map<number, number>();
-	for (const p of eventPointings) {
-		const status = String(p.status);
-		if (p.instrumentid === undefined || (status !== 'completed' && status !== 'planned')) continue;
-		eventCounts.set(p.instrumentid, (eventCounts.get(p.instrumentid) ?? 0) + 1);
-	}
-	const reported = new Map(reporting.map((r) => [r.id, r.num_pointings ?? 0]));
-
 	const event: { inst: InstrumentOption; n: number }[] = [];
 	const others: { inst: InstrumentOption; n: number }[] = [];
 	const rest: InstrumentOption[] = [];
 	for (const inst of all) {
 		const option = { id: inst.id, name: inst.name };
-		if (eventCounts.has(inst.id)) event.push({ inst: option, n: eventCounts.get(inst.id)! });
-		else if (reported.get(inst.id)) others.push({ inst: option, n: reported.get(inst.id)! });
+		const inEvent = counts.event[inst.id];
+		const reported = counts.reporting[inst.id];
+		if (inEvent) event.push({ inst: option, n: inEvent });
+		else if (reported) others.push({ inst: option, n: reported });
 		else rest.push(option);
 	}
 	const byName = (a: InstrumentOption, b: InstrumentOption) => a.name.localeCompare(b.name);

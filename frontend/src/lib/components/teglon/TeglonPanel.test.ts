@@ -16,10 +16,8 @@ vi.mock('$lib/api', () => ({
 			getInstruments: vi.fn().mockResolvedValue([
 				{ id: 9, instrument_name: 'Sinistro', instrument_type: 1 },
 				{ id: 47, instrument_name: 'ZTF', instrument_type: 1 }
-			]),
-			getReportingInstruments: vi.fn().mockResolvedValue([])
-		},
-		pointings: { getPointings: vi.fn().mockResolvedValue([]) }
+			])
+		}
 	}
 }));
 
@@ -33,7 +31,8 @@ vi.mock('./teglon', async (importOriginal) => {
 			table: vi.fn(),
 			startPlannedRun: vi.fn(),
 			run: vi.fn(),
-			contours: vi.fn()
+			contours: vi.fn(),
+			instrumentCounts: vi.fn().mockResolvedValue({ event: {}, reporting: {} })
 		}
 	};
 });
@@ -177,7 +176,8 @@ describe('TeglonPanel', () => {
 
 		await vi.advanceTimersByTimeAsync(10000);
 		await waitFor(() => expect(current()).toBe('Running'));
-		expect(screen.getByText(/^0:1\d elapsed/)).toBeTruthy();
+		// Ticks every second, so it must not be inside the announced status region
+		expect(screen.getByText(/^0:1\d elapsed/).closest('[aria-hidden="true"]')).toBeTruthy();
 
 		await vi.advanceTimersByTimeAsync(10000);
 		expect(await screen.findByText('F1')).toBeTruthy();
@@ -186,18 +186,12 @@ describe('TeglonPanel', () => {
 
 	it("orders the instruments: this event's first, then other reporters, then the rest", async () => {
 		const instruments = api.instruments as unknown as Record<string, ReturnType<typeof vi.fn>>;
-		const pointings = (api as unknown as { pointings: Record<string, ReturnType<typeof vi.fn>> })
-			.pointings;
 		instruments.getInstruments.mockResolvedValueOnce([
 			{ id: 9, instrument_name: 'Sinistro', nickname: 'Las Cumbres 1m' },
 			{ id: 47, instrument_name: 'ZTF', nickname: 'None' },
 			{ id: 5, instrument_name: 'Alpha', nickname: null }
 		]);
-		instruments.getReportingInstruments.mockResolvedValueOnce([{ id: 47, num_pointings: 596 }]);
-		pointings.getPointings.mockResolvedValueOnce([
-			{ instrumentid: 9, status: 'planned' },
-			{ instrumentid: 9, status: 'completed' }
-		]);
+		mocked.instrumentCounts.mockResolvedValueOnce({ event: { 9: 2 }, reporting: { 47: 596 } });
 		render(TeglonPanel, { graceid: 'S1' });
 
 		const groups = await waitFor(() => {
@@ -214,10 +208,7 @@ describe('TeglonPanel', () => {
 			['Reported pointings for other events', ['ZTF']],
 			['Other instruments', ['Alpha']]
 		]);
-		expect(pointings.getPointings).toHaveBeenCalledWith({
-			graceid: 'S1',
-			statuses: 'planned,completed'
-		});
+		expect(mocked.instrumentCounts).toHaveBeenCalledWith('S1');
 	});
 
 	it('downloads the whole table, with its instrument, as JSON', async () => {

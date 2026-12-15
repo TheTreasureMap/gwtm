@@ -26,6 +26,7 @@
 		type Polygon,
 		type Stage,
 		type Step,
+		type InstrumentCounts,
 		type SuggestedTable
 	} from './teglon';
 
@@ -40,11 +41,11 @@
 	export let enabled = false;
 	let instruments: { id: number; name: string }[] = [];
 	let instrumentsRequested = false;
-	// Only used to order the dropdown, so a failure to load either just leaves it A-Z
-	let reportingInstruments: { id: number; num_pointings?: number | null }[] = [];
-	let eventPointings: { instrumentid?: number; status?: string | number }[] = [];
-	let eventPointingsFor = '';
-	$: groups = groupInstruments(instruments, reportingInstruments, eventPointings);
+	// Only used to order the dropdown, so a failure to load them just leaves it A-Z
+	const NO_COUNTS: InstrumentCounts = { event: {}, reporting: {} };
+	let counts = NO_COUNTS;
+	let countsFor = '';
+	$: groups = groupInstruments(instruments, counts);
 	let instrumentId: number | null = null;
 	let excludePlanned = false;
 
@@ -137,8 +138,7 @@
 	}
 
 	$: if (enabled && $auth.isAuthenticated && !instrumentsRequested) loadInstruments();
-	$: if (enabled && $auth.isAuthenticated && graceid !== eventPointingsFor)
-		loadEventPointings(graceid);
+	$: if (enabled && $auth.isAuthenticated && graceid !== countsFor) loadCounts(graceid);
 
 	// A new event, instrument or avoid-planned choice makes any pending job and shown table stale.
 	const settingsKey = (event: string, id: number | null, avoidPlanned: boolean) =>
@@ -152,11 +152,7 @@
 	async function loadInstruments() {
 		instrumentsRequested = true;
 		try {
-			const [list, reporting] = await Promise.all([
-				api.instruments.getInstruments({ type: 1 }),
-				api.instruments.getReportingInstruments().catch(() => [])
-			]);
-			reportingInstruments = reporting;
+			const list = await api.instruments.getInstruments({ type: 1 });
 			instruments = list.map((i) => ({
 				id: i.id,
 				// Some instruments have the nickname "None" stored as text
@@ -172,19 +168,15 @@
 		}
 	}
 
-	// Instruments with completed or planned pointings for this event go first in the dropdown.
-	async function loadEventPointings(event: string) {
-		eventPointingsFor = event;
-		eventPointings = [];
+	async function loadCounts(event: string) {
+		countsFor = event;
+		counts = NO_COUNTS;
 		if (!event) return;
 		try {
-			const pointings = await api.pointings.getPointings({
-				graceid: event,
-				statuses: 'planned,completed'
-			});
-			if (event === eventPointingsFor) eventPointings = pointings;
+			const reply = await teglon.instrumentCounts(event);
+			if (event === countsFor) counts = reply;
 		} catch {
-			// Ordering only: keep the other groups
+			// Ordering only
 		}
 	}
 
@@ -449,7 +441,8 @@
 						<div class="h-1.5 w-full overflow-hidden rounded bg-gray-200" aria-hidden="true">
 							<div class="teglon-progress-bar h-full w-1/3 rounded bg-blue-600"></div>
 						</div>
-						<p class="text-xs text-gray-500">
+						<!-- Hidden from the live region, or it would be announced every second. -->
+						<p class="text-xs text-gray-500" aria-hidden="true">
 							{formatElapsed(elapsed)} elapsed{waiting
 								? ` · checking again every ${POLL_MS / 1000} s`
 								: ''}
