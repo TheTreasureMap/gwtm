@@ -38,6 +38,7 @@
 @prop {boolean} showGalaxies - Show galaxy markers
 @prop {boolean} showCandidates - Show candidate markers
 @prop {boolean} showIceCube - Show IceCube markers
+@prop {Set<number>} hiddenInstrumentIds - IDs of instruments hidden on the map
 @prop {any} overlayLists - Overlay management data
 
 @event toggleInstrument - Individual instrument toggled
@@ -64,6 +65,7 @@
 	export let showCandidates: boolean = false;
 	export let showIceCube: boolean = false;
 	export let limitedGalaxyData: any[] = [];
+	export let hiddenInstrumentIds: Set<number> = new Set();
 
 	let galaxyLimit = 20;
 	let totalGalaxyCount = 0;
@@ -139,6 +141,7 @@
 	<InstrumentPanel
 		{footprintData}
 		expanded={showFootprints}
+		hiddenIds={hiddenInstrumentIds}
 		on:toggle={handleToggleFootprints}
 		on:toggleInstrument={handleToggleInstrument}
 		on:toggleAllInstruments={handleToggleAllInstruments}
