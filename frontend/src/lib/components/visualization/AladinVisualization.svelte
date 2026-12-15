@@ -330,6 +330,7 @@
 	.aladin-container :global(.aladin-stack-box) {
 		max-height: min(500px, calc(100% - 4rem));
 		overflow-y: auto;
+		overflow-x: hidden;
 		overscroll-behavior: contain;
 		scrollbar-width: thin;
 		-ms-overflow-style: auto;
