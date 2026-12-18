@@ -532,6 +532,18 @@
 				{/if}
 			{/if}
 		{/if}
+
+		<p class="border-t pt-2 text-xs text-gray-500">
+			If you use Teglon's suggestions, please cite: D. A. Coulter et al. 2026, "Teglon: A
+			Pixel-Level Pipeline for Galaxy-Informed Gravitational-Wave Follow-up Planning and Efficiency
+			Analysis,"
+			<a
+				href="https://arxiv.org/abs/2609.10736"
+				target="_blank"
+				rel="noopener noreferrer"
+				class="text-blue-600 hover:underline">arXiv:2609.10736</a
+			>.
+		</p>
 	</div>
 {/if}
 
