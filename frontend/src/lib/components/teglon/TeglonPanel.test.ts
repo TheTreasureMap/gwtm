@@ -90,6 +90,13 @@ describe('TeglonPanel', () => {
 		expect(mocked.contours).not.toHaveBeenCalled();
 	});
 
+	it('cites the Teglon paper', async () => {
+		render(TeglonPanel, { graceid: 'S1' });
+		const link = await screen.findByRole('link', { name: 'arXiv:2609.10736' });
+		expect(link.getAttribute('href')).toBe('https://arxiv.org/abs/2609.10736');
+		expect(screen.getByText(/please cite: D\. A\. Coulter et al\. 2026/)).toBeTruthy();
+	});
+
 	it("shows Teglon's table for the chosen instrument", async () => {
 		mocked.table.mockResolvedValue({ status: 200, data: TABLE });
 		render(TeglonPanel, { graceid: 'S1' });
