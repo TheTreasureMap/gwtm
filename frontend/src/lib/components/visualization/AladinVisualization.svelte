@@ -208,52 +208,44 @@
 		console.log('initAladin called', { aladinContainer: !!aladinContainer, window: typeof window });
 
 		if (!aladinContainer || typeof window === 'undefined') {
-			console.log('Cannot initialize Aladin - missing container or window');
-			return;
+			throw new Error('missing container or window');
 		}
 
-		try {
-			const A = (window as any).A;
-			console.log('Aladin object:', A);
+		const A = (window as any).A;
+		console.log('Aladin object:', A);
 
-			// Set a unique ID for the container
-			aladinContainer.id = 'aladin-lite-div';
-			console.log('Container ID set to:', aladinContainer.id);
+		// Set a unique ID for the container
+		aladinContainer.id = 'aladin-lite-div';
+		console.log('Container ID set to:', aladinContainer.id);
 
-			// Calculate target coordinates
-			const target =
-				selectedAlert?.original_alert?.avgra && selectedAlert?.original_alert?.avgdec
-					? `${selectedAlert.original_alert.avgra} ${selectedAlert.original_alert.avgdec}`
-					: '0 0';
-			console.log('Target coordinates:', target);
+		// Calculate target coordinates
+		const target =
+			selectedAlert?.original_alert?.avgra && selectedAlert?.original_alert?.avgdec
+				? `${selectedAlert.original_alert.avgra} ${selectedAlert.original_alert.avgdec}`
+				: '0 0';
+		console.log('Target coordinates:', target);
 
-			// Aladin Lite v3 options
-			const aladinOptions = {
-				fov: 180, // Match Flask initial field of view (180 degrees, later set to 200 after data loads)
-				target: target,
-				showGotoControl: true,
-				showFullscreenControl: true,
-				showSimbadPointerControl: true,
-				showShareControl: true,
-				realFullscreen: false,
-				cooFrame: 'ICRSd',
-				showReticle: false, // Match Flask setting (false initially)
-				survey: baseSurvey,
-				// Usage logging posts to a CDS host on every viewer creation.
-				log: false
-			};
-			console.log('Aladin options:', aladinOptions);
+		// Aladin Lite v3 options
+		const aladinOptions = {
+			fov: 180, // Match Flask initial field of view (180 degrees, later set to 200 after data loads)
+			target: target,
+			showGotoControl: true,
+			showFullscreenControl: true,
+			showSimbadPointerControl: true,
+			showShareControl: true,
+			realFullscreen: false,
+			cooFrame: 'ICRSd',
+			showReticle: false, // Match Flask setting (false initially)
+			survey: baseSurvey,
+			// Usage logging posts to a CDS host on every viewer creation.
+			log: false
+		};
+		console.log('Aladin options:', aladinOptions);
 
-			// v3 requires async initialization via A.init promise (WASM loading)
-			await A.init;
-			aladin = A.aladin('#aladin-lite-div', aladinOptions);
-			console.log('Aladin instance created:', !!aladin);
-		} catch (err) {
-			console.error('Failed to initialize Aladin:', err);
-			aladinError = 'Failed to initialize sky map';
-			showLoadingSpinner = false;
-			dispatch('error', { message: 'Failed to initialize sky map' });
-		}
+		// v3 requires async initialization via A.init promise (WASM loading)
+		await A.init;
+		aladin = A.aladin('#aladin-lite-div', aladinOptions);
+		console.log('Aladin instance created:', !!aladin);
 	}
 
 	// Expose aladin instance to parent
@@ -323,6 +315,24 @@
 </div>
 
 <style>
+	/* Aladin's layers ("overlays") menu caps its height but sets overflow-y: none (not a valid
+	   value, so it falls back to visible) and hides the scrollbar, so with an overlay per
+	   instrument the list ran off the end and couldn't be scrolled. Let it scroll within the map,
+	   and keep the wheel from scrolling the page once the end of the list is reached. */
+	.aladin-container :global(.aladin-stack-box) {
+		max-height: min(500px, calc(100% - 4rem));
+		overflow-y: auto;
+		overflow-x: hidden;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+		-ms-overflow-style: auto;
+	}
+
+	.aladin-container :global(.aladin-stack-box::-webkit-scrollbar) {
+		display: block;
+		width: 8px;
+	}
+
 	.aladin-container {
 		width: 100%;
 		height: 640px;

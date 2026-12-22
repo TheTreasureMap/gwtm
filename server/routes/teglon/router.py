@@ -15,14 +15,18 @@ import re
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from server.auth.auth import get_current_user
 from server.config import settings
 from server.core.enums.instrumenttype import InstrumentType
+from server.core.enums.pointingstatus import PointingStatus
 from server.db.database import get_db
 from server.db.models.gw_alert import GWAlert
 from server.db.models.instrument import Instrument
+from server.db.models.pointing import Pointing
+from server.db.models.pointing_event import PointingEvent
 
 status_router = APIRouter(prefix="/teglon", tags=["teglon"])
 router = APIRouter(
@@ -150,3 +154,36 @@ def contours(
         "/contours",
         {"graceid": graceid, "include_planned": str(include_planned).lower()},
     )
+
+
+def event_counts(db: Session, graceid: str) -> dict[int, int]:
+    rows = (
+        db.query(Pointing.instrumentid, func.count(Pointing.id))
+        .join(PointingEvent, PointingEvent.pointingid == Pointing.id)
+        .filter(
+            PointingEvent.graceid == graceid,
+            Pointing.status.in_([PointingStatus.planned, PointingStatus.completed]),
+        )
+        .group_by(Pointing.instrumentid)
+        .all()
+    )
+    return dict(rows)
+
+
+def completed_counts(db: Session) -> dict[int, int]:
+    rows = (
+        db.query(Pointing.instrumentid, func.count(Pointing.id))
+        .join(PointingEvent, PointingEvent.pointingid == Pointing.id)
+        .filter(Pointing.status == PointingStatus.completed)
+        .group_by(Pointing.instrumentid)
+        .all()
+    )
+    return dict(rows)
+
+
+@router.get("/instrument_counts")
+def instrument_counts(graceid: str, db: Session = Depends(get_db)):
+    """Pointings per instrument id, used to order the instrument dropdown: planned or completed
+    for this event, and completed for any event."""
+    graceid = resolve_graceid(db, graceid)
+    return {"event": event_counts(db, graceid), "reporting": completed_counts(db)}

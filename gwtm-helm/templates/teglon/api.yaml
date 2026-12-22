@@ -26,7 +26,7 @@ metadata:
     {{- include "gwtm.labels" . | nindent 4 }}
     app: teglon-api
 spec:
-  # One replica: run records live in the API process (web/project/__init__.py in the teglon repo).
+  # One replica: run records live in the API process (web/api.py in the teglon repo).
   replicas: 1
   strategy:
     type: Recreate
@@ -61,14 +61,16 @@ spec:
           volumeMounts:
             {{- include "gwtm.teglonDataMounts" . | nindent 12 }}
           # /health fails while MySQL is unreachable, taking the pod out of the Service so gwtm sees "unavailable"
-          # rather than "event not processed". Liveness is TCP only, so a DB outage doesn't restart-loop the API.
+          # rather than "event not processed". /live skips the DB, so an outage doesn't restart-loop the API, and fails
+          # when a run has been going for over an hour, so a hung run restarts the pod.
           readinessProbe:
             httpGet:
               path: /health
               port: 8000
             periodSeconds: 10
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /live
               port: 8000
             initialDelaySeconds: 20
             periodSeconds: 20

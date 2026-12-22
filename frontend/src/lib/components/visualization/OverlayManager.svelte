@@ -19,11 +19,23 @@
 
 	const dispatch = createEventDispatcher();
 
-	// Tracks instrument colors the user has explicitly hidden via checkboxes
-	let hiddenInstrumentColors: Set<string> = new Set();
+	// IDs of instruments the user has hidden via checkboxes. Keyed by ID, not colour: the
+	// backend hands out colours by position in each reply, so a colour can change instrument.
+	let hiddenInstrumentIds: Set<number> = new Set();
 
-	export function setHiddenInstruments(colors: Set<string>): void {
-		hiddenInstrumentColors = colors;
+	export function setHiddenInstruments(ids: Set<number>): void {
+		hiddenInstrumentIds = ids;
+	}
+
+	// Show or hide every drawn instrument footprint overlay to match hiddenInstrumentIds.
+	export function applyInstrumentVisibility(): void {
+		(overlayLists.instOverlays as any[]).forEach((entry) => {
+			const show = !hiddenInstrumentIds.has(entry.id);
+			if (show) entry.contour?.show();
+			else entry.contour?.hide();
+			entry.toshow = show;
+		});
+		aladin?.view?.requestRedraw();
 	}
 
 	// Overlay management state
@@ -279,11 +291,12 @@
 					}
 
 					const instColor = instData.color || '#ff0000';
-					const userHidden = hiddenInstrumentColors.has(instColor);
+					const userHidden = hiddenInstrumentIds.has(instData.id);
 					if (userHidden) {
 						overlay.hide();
 					}
 					newOverlays.push({
+						id: instData.id,
 						contour: overlay,
 						toshow: !userHidden,
 						tocolor: instColor,
