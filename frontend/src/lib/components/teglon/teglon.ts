@@ -140,7 +140,7 @@ export const teglon = {
 
 // Teglon's own contour colours include the red gwtm uses for the GW contour, so they are ignored
 // and its contours are drawn in this style instead.
-export const CONTOUR_STYLE = { color: '#00e5ff', lineWidth: 2, lineDash: [6, 4] };
+export const CONTOUR_STYLE = { color: '#00e5ff', lineWidth: 2 };
 const CONTOUR_LAYER_NAME = 'Teglon contours';
 // Aladin dispatches this on its container for each layer it removes, by whatever code path.
 export const LAYER_REMOVED_EVENT = 'AL:GraphicOverlayLayer.removed';
