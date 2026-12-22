@@ -191,3 +191,17 @@ def test_teglon_failures_become_json(fake_teglon, failure, status):
     )
     assert resp.status_code == status
     assert "message" in resp.json()
+
+
+def test_instrument_counts(fake_teglon, monkeypatch):
+    asked_for = []
+    monkeypatch.setattr(
+        teglon, "event_counts", lambda db, graceid: asked_for.append(graceid) or {9: 2}
+    )
+    monkeypatch.setattr(teglon, "completed_counts", lambda db: {47: 596})
+    resp = app_with_teglon().get(
+        "/api/v1/teglon/instrument_counts", params={"graceid": "GW190425"}
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"event": {"9": 2}, "reporting": {"47": 596}}
+    assert asked_for == ["S190425z"]
