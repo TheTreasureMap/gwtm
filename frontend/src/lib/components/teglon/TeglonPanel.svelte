@@ -392,15 +392,7 @@
 				{#if showContours}
 					<p class="flex items-center gap-2 text-xs text-gray-600">
 						<svg width="24" height="6" aria-hidden="true">
-							<line
-								x1="0"
-								y1="3"
-								x2="24"
-								y2="3"
-								stroke={CONTOUR_STYLE.color}
-								stroke-width="2"
-								stroke-dasharray={CONTOUR_STYLE.lineDash.join(' ')}
-							/>
+							<line x1="0" y1="3" x2="24" y2="3" stroke={CONTOUR_STYLE.color} stroke-width="2" />
 						</svg>
 						Teglon's contours, with sky already observed{excludePlanned ? ' or planned' : ''} removed
 					</p>
